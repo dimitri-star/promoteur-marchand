@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,198 +20,95 @@ import {
   AlertCircle,
   FileText,
   ArrowRight,
+  AlertTriangle,
 } from "lucide-react";
-import { format } from "date-fns";
+import { format, parseISO, addDays, differenceInDays, isAfter, isBefore, startOfWeek, endOfWeek } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-
-interface Facture {
-  id: string;
-  numero: string;
-  projet: string;
-  chantier: string;
-  montant: number;
-  dateEcheance: string;
-  statut: "à valider" | "à payer" | "payée";
-  fournisseur?: string;
-}
+import { getProjetsActifs } from "@/data/projets";
+import { useProjets } from "@/contexts/ProjetsContext";
+import { useFactures } from "@/contexts/FacturesContext";
+import { useVisites } from "@/contexts/VisitesContext";
+import { type Facture } from "@/data/factures";
+import { type VisiteChantier } from "@/data/visites";
 
 interface TacheCritique {
   id: string;
-  type: "chantier" | "visite" | "facture" | "projet";
+  type: "chantier" | "visite" | "facture" | "fournisseur";
   titre: string;
   projet?: string;
-  chantier?: string;
+  projetId?: string;
   dateEcheance: string;
   priorite: "haute" | "moyenne" | "basse";
   statut: "en retard" | "à traiter" | "en cours";
+  lien?: string;
 }
-
-interface VisiteChantier {
-  id: string;
-  projet: string;
-  chantier: string;
-  date: string;
-  heure: string;
-  adresse: string;
-  type: "inspection" | "suivi" | "réception";
-}
-
-// Données factures à traiter (initiales)
-const facturesATraiterInitiales: Facture[] = [
-    {
-      id: "1",
-      numero: "FAC-2024-001",
-      projet: "Résidence Les Jardins",
-      chantier: "Chantier A - Appartements",
-      montant: 12500,
-      dateEcheance: "2024-01-20",
-      statut: "à valider",
-      fournisseur: "BTP Construction",
-    },
-    {
-      id: "2",
-      numero: "FAC-2024-002",
-      projet: "Résidence Les Jardins",
-      chantier: "Chantier B - Parking",
-      montant: 8500,
-      dateEcheance: "2024-01-22",
-      statut: "à payer",
-      fournisseur: "Électricité Pro",
-    },
-    {
-      id: "3",
-      numero: "FAC-2024-003",
-      projet: "Immeuble Le Panorama",
-      chantier: "Chantier C - Façades",
-      montant: 18900,
-      dateEcheance: "2024-01-25",
-      statut: "à valider",
-      fournisseur: "Isolation Plus",
-    },
-    {
-      id: "4",
-      numero: "FAC-2024-004",
-      projet: "Résidence Les Jardins",
-      chantier: "Chantier A - Appartements",
-      montant: 5200,
-      dateEcheance: "2024-01-18",
-      statut: "à payer",
-      fournisseur: "Plomberie Express",
-    },
-];
-
-// Données tâches critiques (initiales)
-const tachesCritiquesInitiales: TacheCritique[] = [
-    {
-      id: "1",
-      type: "chantier",
-      titre: "Chantier en retard - Retard de 5 jours",
-      projet: "Résidence Les Jardins",
-      chantier: "Chantier A - Appartements",
-      dateEcheance: "2024-01-15",
-      priorite: "haute",
-      statut: "en retard",
-    },
-    {
-      id: "2",
-      type: "visite",
-      titre: "Visite de réception prévue",
-      projet: "Immeuble Le Panorama",
-      chantier: "Chantier C - Façades",
-      dateEcheance: "2024-01-19",
-      priorite: "haute",
-      statut: "à traiter",
-    },
-    {
-      id: "3",
-      type: "facture",
-      titre: "Facture à valider - Urgent",
-      projet: "Résidence Les Jardins",
-      dateEcheance: "2024-01-18",
-      priorite: "haute",
-      statut: "à traiter",
-    },
-    {
-      id: "4",
-      type: "projet",
-      titre: "Démarrage nouveau projet",
-      projet: "Résidence Le Parc",
-      dateEcheance: "2024-01-22",
-      priorite: "moyenne",
-      statut: "à traiter",
-    },
-];
-
-// Données visites chantier (initiales)
-const visitesChantierInitiales: VisiteChantier[] = [
-    {
-      id: "1",
-      projet: "Résidence Les Jardins",
-      chantier: "Chantier A - Appartements",
-      date: "2024-01-19",
-      heure: "09:00",
-      adresse: "15 Rue de la Paix, 75001 Paris",
-      type: "inspection",
-    },
-    {
-      id: "2",
-      projet: "Immeuble Le Panorama",
-      chantier: "Chantier C - Façades",
-      date: "2024-01-19",
-      heure: "14:00",
-      adresse: "42 Avenue des Champs, 75008 Paris",
-      type: "réception",
-    },
-    {
-      id: "3",
-      projet: "Résidence Les Jardins",
-      chantier: "Chantier B - Parking",
-      date: "2024-01-20",
-      heure: "10:30",
-      adresse: "15 Rue de la Paix, 75001 Paris",
-      type: "suivi",
-    },
-    {
-      id: "4",
-      projet: "Résidence Le Parc",
-      chantier: "Chantier D - Espaces verts",
-      date: "2024-01-21",
-      heure: "11:00",
-      adresse: "8 Boulevard du Parc, 75016 Paris",
-      type: "inspection",
-    },
-    {
-      id: "5",
-      projet: "Résidence Les Jardins",
-      chantier: "Chantier A - Appartements",
-      date: "2024-01-22",
-      heure: "15:00",
-      adresse: "15 Rue de la Paix, 75001 Paris",
-      type: "réception",
-    },
-];
 
 const Dashboard = () => {
   const navigate = useNavigate();
+  const { projets } = useProjets();
+  const { factures } = useFactures();
+  const { visites } = useVisites();
   const [periode, setPeriode] = useState<string>("mois");
   const [zoneGeographique, setZoneGeographique] = useState<string>("toutes");
-  const [factures, setFactures] = useState<Facture[]>(facturesATraiterInitiales);
-  const [taches, setTaches] = useState<TacheCritique[]>(tachesCritiquesInitiales);
-  const [visites, setVisites] = useState<VisiteChantier[]>(visitesChantierInitiales);
   const [loading, setLoading] = useState(false);
 
-  // Données KPIs
-  const projetsActifs = 12;
-  const chantiersEnCours = 8;
-  const chantiersEnRetard = 3;
-  const montantFacturesAPayer = 45000;
-  const visitesPlanifieesSemaine = 5;
+  // Filtrer les projets selon la zone géographique
+  const projetsFiltres = useMemo(() => {
+    return projets.filter((p) => {
+      if (zoneGeographique === "paris") return p.ville === "Paris";
+      if (zoneGeographique === "idf") {
+        const villesIDF = ["Paris", "Versailles", "Nanterre", "Créteil"];
+        return villesIDF.includes(p.ville);
+      }
+      if (zoneGeographique === "province") {
+        const villesIDF = ["Paris", "Versailles", "Nanterre", "Créteil"];
+        return !villesIDF.includes(p.ville);
+      }
+      return true; // toutes les zones
+    });
+  }, [projets, zoneGeographique]);
 
-  // Filtrer les factures selon le statut
-  const facturesATraiter = factures.filter((f) => f.statut !== "payée");
+  // SECTION 1 - KPI PRINCIPAUX
+  // 1. Projets actifs
+  const projetsActifs = useMemo(() => {
+    return getProjetsActifs(projetsFiltres);
+  }, [projetsFiltres]);
+
+  // 2. Chantiers en retard (projets avec deadline dépassée)
+  const chantiersEnRetard = useMemo(() => {
+    const aujourdhui = new Date();
+    return projetsFiltres.filter((p) => {
+      if (!p.dateFinPrevue || p.statut === "terminé" || p.statut === "archivé") return false;
+      const dateFin = parseISO(p.dateFinPrevue);
+      return isBefore(dateFin, aujourdhui);
+    }).length;
+  }, [projetsFiltres]);
+
+  // 3. Factures à payer
+  const facturesAPayer = useMemo(() => {
+    return factures.filter((f) => f.statut === "à_payer" || f.statut === "en_retard");
+  }, [factures]);
+
+  const montantFacturesAPayer = useMemo(() => {
+    return facturesAPayer.reduce((sum, f) => sum + f.montant, 0);
+  }, [facturesAPayer]);
+
+  const nombreFacturesAPayer = facturesAPayer.length;
+
+  // 4. Visites prévues cette semaine
+  const visitesPlanifieesSemaine = useMemo(() => {
+    const aujourdhui = new Date();
+    const debutSemaine = startOfWeek(aujourdhui, { weekStartsOn: 1 });
+    const finSemaine = endOfWeek(aujourdhui, { weekStartsOn: 1 });
+    
+    return visites.filter((v) => {
+      const dateVisite = parseISO(v.date);
+      return dateVisite >= debutSemaine && dateVisite <= finSemaine;
+    }).length;
+  }, [visites]);
 
   // KPIs
-  const kpis = [
+  const kpis = useMemo(() => [
     {
       label: "Projets actifs",
       value: projetsActifs,
@@ -220,43 +117,170 @@ const Dashboard = () => {
       color: "text-[#bca627]",
     },
     {
-      label: "Chantiers en cours",
-      value: chantiersEnCours,
-      sousValeur: `${chantiersEnRetard} en retard`,
-      icon: TrendingUp,
-      color: chantiersEnRetard > 0 ? "text-orange-600" : "text-green-600",
+      label: "Chantiers en retard",
+      value: chantiersEnRetard,
+      sousValeur: "deadline dépassée",
+      icon: AlertTriangle,
+      color: chantiersEnRetard > 0 ? "text-red-600" : "text-green-600",
     },
     {
       label: "Factures à payer",
       value: `${(montantFacturesAPayer / 1000).toFixed(0)}k €`,
-      sousValeur: `${facturesATraiter.filter((f) => f.statut === "à payer").length} factures`,
+      sousValeur: `${nombreFacturesAPayer} factures`,
       icon: Euro,
       color: "text-[#bca627]",
     },
     {
-      label: "Visites cette semaine",
+      label: "Visites prévues cette semaine",
       value: visitesPlanifieesSemaine,
       sousValeur: "chantiers à visiter",
       icon: Calendar,
       color: "text-[#bca627]",
     },
-  ];
+  ], [projetsActifs, chantiersEnRetard, montantFacturesAPayer, nombreFacturesAPayer, visitesPlanifieesSemaine]);
 
-  // Handlers
-  const handleActualiser = () => {
-    setLoading(true);
-    toast.info("Actualisation en cours...");
-    // Simuler un délai d'actualisation
-    setTimeout(() => {
-      setLoading(false);
-      toast.success("Données actualisées");
-    }, 1000);
+  // SECTION 2 - FACTURES À TRAITER
+  // Trier par urgence (date d'échéance ascendante)
+  const facturesATraiter = useMemo(() => {
+    const facturesATrier = factures.filter((f) => f.statut === "à_valider" || f.statut === "à_payer" || f.statut === "en_retard");
+    
+    return facturesATrier.sort((a, b) => {
+      if (!a.echeance && !b.echeance) return 0;
+      if (!a.echeance) return 1;
+      if (!b.echeance) return -1;
+      return parseISO(a.echeance).getTime() - parseISO(b.echeance).getTime();
+    });
+  }, [factures]);
+
+  // Fonction pour déterminer si une facture est urgente
+  const isFactureUrgente = (facture: Facture): boolean => {
+    if (!facture.echeance) return false;
+    const echeance = parseISO(facture.echeance);
+    const aujourdhui = new Date();
+    const joursRestants = differenceInDays(echeance, aujourdhui);
+    return joursRestants < 3 || isBefore(echeance, aujourdhui);
   };
 
+  // Fonction pour déterminer si une facture est en alerte (< 5 jours)
+  const isFactureAlerte = (facture: Facture): boolean => {
+    if (!facture.echeance) return false;
+    const echeance = parseISO(facture.echeance);
+    const aujourdhui = new Date();
+    const joursRestants = differenceInDays(echeance, aujourdhui);
+    return joursRestants >= 0 && joursRestants < 5;
+  };
+
+  // SECTION 3 - TÂCHES CRITIQUES
+  const tachesCritiques = useMemo(() => {
+    const taches: TacheCritique[] = [];
+    const aujourdhui = new Date();
+
+    // 1. Chantiers en retard
+    projetsFiltres.forEach((projet) => {
+      if (projet.dateFinPrevue && projet.statut !== "terminé" && projet.statut !== "archivé") {
+        const dateFin = parseISO(projet.dateFinPrevue);
+        if (isBefore(dateFin, aujourdhui)) {
+          const joursRetard = differenceInDays(aujourdhui, dateFin);
+          taches.push({
+            id: `chantier-${projet.id}`,
+            type: "chantier",
+            titre: `Chantier en retard - ${joursRetard} jour${joursRetard > 1 ? "s" : ""} de retard`,
+            projet: projet.nom,
+            projetId: projet.id,
+            dateEcheance: projet.dateFinPrevue,
+            priorite: "haute",
+            statut: "en retard",
+            lien: `/projets/${projet.id}`,
+          });
+        }
+      }
+    });
+
+    // 2. Visites à faire (cette semaine)
+    const debutSemaine = startOfWeek(aujourdhui, { weekStartsOn: 1 });
+    const finSemaine = endOfWeek(aujourdhui, { weekStartsOn: 1 });
+    
+    visites.forEach((visite) => {
+      const dateVisite = parseISO(visite.date);
+      if (dateVisite >= debutSemaine && dateVisite <= finSemaine) {
+        taches.push({
+          id: `visite-${visite.id}`,
+          type: "visite",
+          titre: `Visite prévue - ${visite.titre}`,
+          projet: visite.projet,
+          projetId: visite.projetId,
+          dateEcheance: visite.date,
+          priorite: differenceInDays(dateVisite, aujourdhui) <= 1 ? "haute" : "moyenne",
+          statut: "à traiter",
+          lien: `/planning/${visite.id}`,
+        });
+      }
+    });
+
+    // 3. Factures urgentes (échéance < J+3 ou en retard)
+    factures.forEach((facture) => {
+      if (isFactureUrgente(facture) && (facture.statut === "à_payer" || facture.statut === "en_retard")) {
+        const echeance = facture.echeance ? parseISO(facture.echeance) : null;
+        const joursRestants = echeance ? differenceInDays(echeance, aujourdhui) : null;
+        const isRetard = echeance && isBefore(echeance, aujourdhui);
+        
+        taches.push({
+          id: `facture-${facture.id}`,
+          type: "facture",
+          titre: `Facture ${isRetard ? "en retard" : "urgente"} - ${facture.numero}`,
+          projet: facture.projet,
+          projetId: facture.projetId,
+          dateEcheance: facture.echeance || facture.date,
+          priorite: "haute",
+          statut: isRetard ? "en retard" : "à traiter",
+          lien: `/factures/${facture.id}`,
+        });
+      }
+    });
+
+    // 4. Demandes fournisseur en attente (simulation - factures à valider depuis plus de 3 jours)
+    factures.forEach((facture) => {
+      if (facture.statut === "à_valider") {
+        const dateFacture = parseISO(facture.date);
+        const joursDepuisCreation = differenceInDays(aujourdhui, dateFacture);
+        if (joursDepuisCreation >= 3) {
+          taches.push({
+            id: `fournisseur-${facture.id}`,
+            type: "fournisseur",
+            titre: `Demande fournisseur en attente - ${facture.fournisseur}`,
+            projet: facture.projet,
+            projetId: facture.projetId,
+            dateEcheance: facture.date,
+            priorite: joursDepuisCreation >= 7 ? "haute" : "moyenne",
+            statut: "à traiter",
+            lien: `/factures/${facture.id}`,
+          });
+        }
+      }
+    });
+
+    // Trier par priorité (haute > moyenne > basse) puis par date
+    return taches.sort((a, b) => {
+      const prioriteOrder = { haute: 0, moyenne: 1, basse: 2 };
+      const prioriteDiff = prioriteOrder[a.priorite] - prioriteOrder[b.priorite];
+      if (prioriteDiff !== 0) return prioriteDiff;
+      return parseISO(a.dateEcheance).getTime() - parseISO(b.dateEcheance).getTime();
+    });
+  }, [projetsFiltres, visites, factures]);
+
+  // Handlers
+      const handleActualiser = () => {
+        setLoading(true);
+        toast.info("Actualisation en cours...");
+        setTimeout(() => {
+          setLoading(false);
+          toast.success("Données actualisées avec succès");
+        }, 1000);
+      };
+
   const handleCreerProjet = () => {
+    navigate("/projets");
     toast.info("Redirection vers la création de projet...");
-    // TODO: Rediriger vers la page de création de projet
-    console.log("Créer un projet");
   };
 
   const handleAjouterFacture = () => {
@@ -265,47 +289,27 @@ const Dashboard = () => {
   };
 
   const handlePlanifierVisite = () => {
+    navigate("/planning");
     toast.info("Redirection vers la planification de visite...");
-    // TODO: Rediriger vers la page de planification de visite
-    console.log("Planifier une visite");
   };
 
   const handleValiderFacture = (factureId: string) => {
-    setFactures((prev) =>
-      prev.map((f) => (f.id === factureId ? { ...f, statut: "à payer" as const } : f))
-    );
+    updateFacture(factureId, { statut: "à_payer" });
     toast.success("Facture validée");
   };
 
   const handlePayerFacture = (factureId: string) => {
-    setFactures((prev) =>
-      prev.map((f) => (f.id === factureId ? { ...f, statut: "payée" as const } : f))
-    );
+    updateFacture(factureId, { statut: "payée" });
     toast.success("Facture marquée comme payée");
   };
 
-  const handleTraiterTache = (tacheId: string) => {
-    setTaches((prev) =>
-      prev.map((t) => (t.id === tacheId ? { ...t, statut: "en cours" as const } : t))
-    );
-    toast.success("Tâche en cours de traitement");
-  };
-
-  const handleVoirDetailsVisite = (visiteId: string) => {
-    const visite = visites.find((v) => v.id === visiteId);
-    if (visite) {
-      toast.info(`Détails de la visite: ${visite.projet} - ${visite.chantier}`);
-      // TODO: Ouvrir un modal ou rediriger vers les détails
-      console.log("Voir détails visite:", visite);
+  const handleTraiterTache = (tache: TacheCritique) => {
+    if (tache.lien) {
+      navigate(tache.lien);
+    } else {
+      toast.success("Tâche en cours de traitement");
     }
   };
-
-  // Effet pour mettre à jour les données quand les filtres changent
-  useEffect(() => {
-    // TODO: Implémenter la logique de filtrage réelle
-    console.log("Filtres mis à jour:", { periode, zoneGeographique });
-    // Pour l'instant, on peut juste logger ou faire une requête API
-  }, [periode, zoneGeographique]);
 
   const getPrioriteColor = (priorite: string) => {
     switch (priorite) {
@@ -328,19 +332,6 @@ const Dashboard = () => {
         return "bg-orange-100 text-orange-700 border-orange-300";
       case "en cours":
         return "bg-blue-100 text-blue-700 border-blue-300";
-      default:
-        return "bg-gray-100 text-gray-700 border-gray-300";
-    }
-  };
-
-  const getTypeVisiteColor = (type: string) => {
-    switch (type) {
-      case "réception":
-        return "bg-green-100 text-green-700 border-green-300";
-      case "inspection":
-        return "bg-blue-100 text-blue-700 border-blue-300";
-      case "suivi":
-        return "bg-[#bca627]/10 text-[#bca627] border-[#bca627]/30";
       default:
         return "bg-gray-100 text-gray-700 border-gray-300";
     }
@@ -397,7 +388,7 @@ const Dashboard = () => {
           </div>
         </BlurFade>
 
-        {/* Section 1 - KPIs */}
+        {/* SECTION 1 - KPI PRINCIPAUX */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {kpis.map((kpi, idx) => (
             <BlurFade key={kpi.label} inView delay={0.05 * (idx + 1)}>
@@ -419,239 +410,193 @@ const Dashboard = () => {
           ))}
         </div>
 
-        {/* Section 2 - À traiter */}
-        <div className="grid gap-6 md:grid-cols-2">
-          {/* Colonne gauche - Factures à valider / à payer */}
+        {/* SECTION 2 - FACTURES À TRAITER */}
         <BlurFade inView delay={0.2}>
-            <Card className="card-3d border border-[#242f3a]/20 bg-white text-gray-900 backdrop-blur-xl group shadow-sm">
-            <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle className="text-gray-900">Factures à traiter</CardTitle>
-              <CardDescription className="text-gray-600">
-                      À valider ou à payer
-              </CardDescription>
-                  </div>
-                  <Badge className="bg-[#242f3a]/10 text-[#242f3a] border-[#242f3a]/30">
-                    {facturesATraiter.length}
-                  </Badge>
-                </div>
-            </CardHeader>
-            <CardContent>
-                  <div className="space-y-3">
-                  {facturesATraiter.length === 0 ? (
-                      <div className="text-center py-8 text-gray-500">
-                        <FileText className="h-12 w-12 mx-auto mb-3 text-gray-400" />
-                      <p>Aucune facture à traiter</p>
-                      </div>
-                    ) : (
-                    facturesATraiter.map((facture) => (
-                        <div
-                        key={facture.id}
-                        className="flex items-start justify-between p-4 border border-[#242f3a]/20 rounded-lg hover:bg-[#242f3a]/5 transition-colors"
-                        >
-                          <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-2">
-                            <FileText className="h-4 w-4 text-[#bca627]" />
-                            <p className="font-semibold text-gray-900">{facture.numero}</p>
-                            <Badge
-                              className={`text-xs ${
-                                facture.statut === "à payer"
-                                  ? "bg-orange-100 text-orange-700 border-orange-300"
-                                  : "bg-blue-100 text-blue-700 border-blue-300"
-                              }`}
-                            >
-                              {facture.statut}
-                            </Badge>
-                          </div>
-                          <p className="text-sm font-medium text-gray-900">{facture.projet}</p>
-                          <p className="text-xs text-gray-600">{facture.chantier}</p>
-                          {facture.fournisseur && (
-                            <p className="text-xs text-gray-500 mt-1">Fournisseur: {facture.fournisseur}</p>
-                          )}
-                          <p className="text-xs text-gray-500 mt-1">
-                            Échéance: {format(new Date(facture.dateEcheance), "d MMM yyyy", { locale: fr })}
-                              </p>
-                            </div>
-                        <div className="text-right ml-4">
-                          <p className="text-lg font-bold text-gray-900">{facture.montant.toLocaleString()} €</p>
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              facture.statut === "à valider"
-                                ? handleValiderFacture(facture.id)
-                                : handlePayerFacture(facture.id)
-                            }
-                            className="mt-2 bg-[#242f3a] hover:bg-[#242f3a]/90 text-white"
-                          >
-                            {facture.statut === "à valider" ? "Valider" : "Payer"}
-                          </Button>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                <Button
-                  variant="outline"
-                  onClick={handleAjouterFacture}
-                  className="w-full mt-4 border-[#242f3a]/30 hover:bg-[#242f3a]/5"
-                >
-                  <Plus className="mr-2 h-4 w-4" />
-                  Ajouter une facture
-                </Button>
-              </CardContent>
-            </Card>
-          </BlurFade>
-
-          {/* Colonne droite - Tâches critiques */}
-          <BlurFade inView delay={0.25}>
-            <Card className="card-3d border border-[#242f3a]/20 bg-white text-gray-900 backdrop-blur-xl group shadow-sm">
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle className="text-gray-900">Tâches critiques</CardTitle>
-                    <CardDescription className="text-gray-600">
-                      Échéances proches, statuts en retard
-                    </CardDescription>
-                  </div>
-                  <Badge className="bg-red-100 text-red-700 border-red-300">
-                    {taches.filter((t) => t.statut === "en retard" || t.priorite === "haute").length} urgentes
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent>
-                  <div className="space-y-3">
-                  {taches.length === 0 ? (
-                    <div className="text-center py-8 text-gray-500">
-                      <CheckCircle2 className="h-12 w-12 mx-auto mb-3 text-green-500" />
-                      <p>Aucune tâche critique</p>
-                    </div>
-                  ) : (
-                    taches.map((tache) => (
-                        <div
-                        key={tache.id}
-                        className="flex items-start justify-between p-4 border rounded-lg transition-colors border-[#242f3a]/20 hover:bg-[#242f3a]/5"
-                        >
-                          <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-2">
-                            {tache.type === "chantier" && <Building2 className="h-4 w-4 text-[#bca627]" />}
-                            {tache.type === "visite" && <MapPin className="h-4 w-4 text-[#bca627]" />}
-                            {tache.type === "facture" && <FileText className="h-4 w-4 text-[#bca627]" />}
-                            {tache.type === "projet" && <TrendingUp className="h-4 w-4 text-[#bca627]" />}
-                            <p className="font-semibold text-gray-900 text-sm">{tache.titre}</p>
-                          </div>
-                          {tache.projet && (
-                            <p className="text-xs text-gray-600 mb-1">
-                              Projet: {tache.projet}
-                              {tache.chantier && ` • ${tache.chantier}`}
-                            </p>
-                          )}
-                          <div className="flex items-center gap-2 mt-2">
-                            <Badge className={`text-xs ${getPrioriteColor(tache.priorite)}`}>
-                              {tache.priorite}
-                            </Badge>
-                            <Badge className={`text-xs ${getStatutColor(tache.statut)}`}>
-                              {tache.statut}
-                            </Badge>
-                              <p className="text-xs text-gray-500">
-                              {format(new Date(tache.dateEcheance), "d MMM", { locale: fr })}
-                              </p>
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleTraiterTache(tache.id)}
-                          className="text-[#bca627] hover:text-[#bca627]/80 hover:bg-[#bca627]/10"
-                        >
-                          <ArrowRight className="h-4 w-4" />
-                        </Button>
-                        </div>
-                      ))
-                    )}
-                  </div>
-            </CardContent>
-          </Card>
-        </BlurFade>
-        </div>
-
-        {/* Section 3 - Timeline / Planning des visites */}
-        <BlurFade inView delay={0.3}>
           <Card className="card-3d border border-[#242f3a]/20 bg-white text-gray-900 backdrop-blur-xl group shadow-sm">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle className="text-gray-900">Prochaines visites chantier</CardTitle>
+                  <CardTitle className="text-gray-900">Factures à traiter</CardTitle>
                   <CardDescription className="text-gray-600">
-                    Planning des visites de cette semaine
+                    À valider ou à payer - Triées par urgence
                   </CardDescription>
                 </div>
                 <Badge className="bg-[#242f3a]/10 text-[#242f3a] border-[#242f3a]/30">
-                  {visites.length} visites
+                  {facturesATraiter.length}
                 </Badge>
               </div>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
-                {visites.length === 0 ? (
+                {facturesATraiter.length === 0 ? (
                   <div className="text-center py-8 text-gray-500">
-                    <Calendar className="h-12 w-12 mx-auto mb-3 text-gray-400" />
-                    <p>Aucune visite planifiée cette semaine</p>
+                    <FileText className="h-12 w-12 mx-auto mb-3 text-gray-400" />
+                    <p>Aucune facture à traiter</p>
                   </div>
                 ) : (
-                  visites.map((visite) => (
-                    <div
-                      key={visite.id}
-                      className="flex items-center justify-between p-4 border border-[#242f3a]/20 rounded-lg hover:bg-[#242f3a]/5 transition-colors"
-                    >
-                      <div className="flex items-center gap-4 flex-1">
-                        <div className="flex flex-col items-center justify-center w-16 h-16 rounded-lg bg-[#242f3a]/5 border border-[#242f3a]/20">
-                          <p className="text-xs font-semibold text-gray-600 uppercase">
-                            {format(new Date(visite.date), "MMM", { locale: fr })}
-                          </p>
-                          <p className="text-xl font-bold text-[#242f3a]">
-                            {format(new Date(visite.date), "d", { locale: fr })}
-                          </p>
-                        </div>
+                  facturesATraiter.map((facture) => {
+                    const isUrgente = isFactureUrgente(facture);
+                    const isAlerte = isFactureAlerte(facture);
+                    const echeance = facture.echeance ? parseISO(facture.echeance) : null;
+                    const joursRestants = echeance ? differenceInDays(echeance, new Date()) : null;
+                    const isRetard = echeance && isBefore(echeance, new Date());
+
+                    return (
+                      <div
+                        key={facture.id}
+                        className={`flex items-start justify-between p-4 border rounded-lg transition-colors ${
+                          isRetard ? "border-red-300 bg-red-50/50" : isAlerte ? "border-orange-300 bg-orange-50/50" : "border-[#242f3a]/20"
+                        } hover:bg-[#242f3a]/5`}
+                      >
                         <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <MapPin className="h-4 w-4 text-[#bca627]" />
-                            <p className="font-semibold text-gray-900">{visite.projet}</p>
-                            <Badge className={`text-xs ${getTypeVisiteColor(visite.type)}`}>
-                              {visite.type}
+                          <div className="flex items-center gap-2 mb-2">
+                            <FileText className="h-4 w-4 text-[#bca627]" />
+                            <p className="font-semibold text-gray-900">{facture.numero}</p>
+                            <Badge
+                              className={`text-xs ${
+                                facture.statut === "à_payer"
+                                  ? "bg-orange-100 text-orange-700 border-orange-300"
+                                  : facture.statut === "en_retard"
+                                  ? "bg-red-100 text-red-700 border-red-300"
+                                  : "bg-blue-100 text-blue-700 border-blue-300"
+                              }`}
+                            >
+                              {facture.statut === "à_valider" ? "À valider" : facture.statut === "à_payer" ? "À payer" : "En retard"}
                             </Badge>
+                            {isRetard && (
+                              <Badge className="bg-red-100 text-red-700 border-red-300 text-xs">
+                                <AlertCircle className="h-3 w-3 mr-1" />
+                                Retard
+                              </Badge>
+                            )}
+                            {isAlerte && !isRetard && (
+                              <Badge className="bg-orange-100 text-orange-700 border-orange-300 text-xs">
+                                <AlertCircle className="h-3 w-3 mr-1" />
+                                {joursRestants !== null && joursRestants >= 0 ? `${joursRestants} jour${joursRestants > 1 ? "s" : ""}` : "Urgent"}
+                              </Badge>
+                            )}
                           </div>
-                          <p className="text-sm text-gray-600 mb-1">{visite.chantier}</p>
-                          <div className="flex items-center gap-3 text-xs text-gray-500">
-                            <div className="flex items-center gap-1">
-                              <Clock className="h-3 w-3" />
-                              <span>{visite.heure}</span>
-                            </div>
-                            <span>•</span>
-                            <span className="truncate max-w-xs">{visite.adresse}</span>
-                          </div>
+                          <p className="text-sm font-medium text-gray-900">{facture.projet}</p>
+                          {facture.chantier && (
+                            <p className="text-xs text-gray-600">{facture.chantier}</p>
+                          )}
+                          <p className="text-xs text-gray-500 mt-1">Fournisseur: {facture.fournisseur}</p>
+                          {facture.echeance && (
+                            <p className={`text-xs mt-1 ${isRetard ? "text-red-600 font-semibold" : isAlerte ? "text-orange-600 font-semibold" : "text-gray-500"}`}>
+                              Échéance: {format(parseISO(facture.echeance), "d MMM yyyy", { locale: fr })}
+                              {joursRestants !== null && (
+                                <span className="ml-2">
+                                  {isRetard ? `(${Math.abs(joursRestants)} jour${Math.abs(joursRestants) > 1 ? "s" : ""} de retard)` : `(${joursRestants} jour${joursRestants > 1 ? "s" : ""} restant${joursRestants > 1 ? "s" : ""})`}
+                                </span>
+                              )}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-right ml-4">
+                          <p className="text-lg font-bold text-gray-900">{facture.montant.toLocaleString()} €</p>
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              facture.statut === "à_valider"
+                                ? handleValiderFacture(facture.id)
+                                : handlePayerFacture(facture.id)
+                            }
+                            className={`mt-2 ${
+                              facture.statut === "à_valider"
+                                ? "bg-blue-600 hover:bg-blue-700 text-white"
+                                : "bg-[#242f3a] hover:bg-[#242f3a]/90 text-white"
+                            }`}
+                          >
+                            {facture.statut === "à_valider" ? "Valider" : "Payer"}
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              <Button
+                variant="outline"
+                onClick={handleAjouterFacture}
+                className="w-full mt-4 border-[#242f3a]/30 hover:bg-[#242f3a]/5"
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Ajouter une facture
+              </Button>
+            </CardContent>
+          </Card>
+        </BlurFade>
+
+        {/* SECTION 3 - TÂCHES CRITIQUES */}
+        <BlurFade inView delay={0.25}>
+          <Card className="card-3d border border-[#242f3a]/20 bg-white text-gray-900 backdrop-blur-xl group shadow-sm">
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-gray-900">Tâches critiques</CardTitle>
+                  <CardDescription className="text-gray-600">
+                    Échéances proches, statuts en retard, urgences
+                  </CardDescription>
+                </div>
+                <Badge className="bg-red-100 text-red-700 border-red-300">
+                  {tachesCritiques.filter((t) => t.statut === "en retard" || t.priorite === "haute").length} urgentes
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {tachesCritiques.length === 0 ? (
+                  <div className="text-center py-8 text-gray-500">
+                    <CheckCircle2 className="h-12 w-12 mx-auto mb-3 text-green-500" />
+                    <p>Aucune tâche critique</p>
+                  </div>
+                ) : (
+                  tachesCritiques.map((tache) => (
+                    <div
+                      key={tache.id}
+                      className="flex items-start justify-between p-4 border rounded-lg transition-colors border-[#242f3a]/20 hover:bg-[#242f3a]/5 cursor-pointer"
+                      onClick={() => handleTraiterTache(tache)}
+                    >
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-2">
+                          {tache.type === "chantier" && <Building2 className="h-4 w-4 text-[#bca627]" />}
+                          {tache.type === "visite" && <MapPin className="h-4 w-4 text-[#bca627]" />}
+                          {tache.type === "facture" && <FileText className="h-4 w-4 text-[#bca627]" />}
+                          {tache.type === "fournisseur" && <AlertCircle className="h-4 w-4 text-[#bca627]" />}
+                          <p className="font-semibold text-gray-900 text-sm">{tache.titre}</p>
+                        </div>
+                        {tache.projet && (
+                          <p className="text-xs text-gray-600 mb-1">
+                            Projet: {tache.projet}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge className={`text-xs ${getPrioriteColor(tache.priorite)}`}>
+                            {tache.priorite}
+                          </Badge>
+                          <Badge className={`text-xs ${getStatutColor(tache.statut)}`}>
+                            {tache.statut}
+                          </Badge>
+                          <p className="text-xs text-gray-500">
+                            {format(parseISO(tache.dateEcheance), "d MMM", { locale: fr })}
+                          </p>
                         </div>
                       </div>
                       <Button
                         size="sm"
-                        variant="outline"
-                        onClick={() => handleVoirDetailsVisite(visite.id)}
-                        className="border-[#242f3a]/30 hover:bg-[#242f3a]/5"
+                        variant="ghost"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleTraiterTache(tache);
+                        }}
+                        className="text-[#bca627] hover:text-[#bca627]/80 hover:bg-[#bca627]/10"
                       >
-                        Voir détails
+                        <ArrowRight className="h-4 w-4" />
                       </Button>
                     </div>
                   ))
                 )}
               </div>
-              <Button
-                variant="outline"
-                onClick={handlePlanifierVisite}
-                className="w-full mt-4 border-[#242f3a]/30 hover:bg-[#242f3a]/5"
-              >
-                <Plus className="mr-2 h-4 w-4" />
-                Planifier une visite
-              </Button>
             </CardContent>
           </Card>
         </BlurFade>

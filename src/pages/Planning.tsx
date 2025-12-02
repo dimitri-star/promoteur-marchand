@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,167 +18,74 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { BlurFade } from "@/components/ui/blur-fade";
 import {
   Calendar,
-  MapPin,
   Clock,
   Plus,
   Building2,
-  Navigation,
-  CheckCircle2,
-  X,
+  Search,
+  Eye,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
 import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, addDays, addWeeks, addMonths, subWeeks, subMonths, isSameDay, isSameMonth, parseISO } from "date-fns";
 import { fr } from "date-fns/locale/fr";
 import { toast } from "sonner";
-
-interface VisiteChantier {
-  id: string;
-  titre: string;
-  projet: string;
-  chantier: string;
-  date: string;
-  heure: string;
-  duree?: number; // en minutes
-  type: "inspection" | "suivi" | "réception";
-  adresse: string;
-  latitude?: number;
-  longitude?: number;
-  commentaire?: string;
-}
-
-interface Chantier {
-  id: string;
-  nom: string;
-  projet: string;
-  adresse: string;
-  latitude: number;
-  longitude: number;
-  ville: string;
-}
-
-// Données de démonstration
-const visitesInitiales: VisiteChantier[] = [
-  {
-    id: "v1",
-    titre: "Visite gros œuvre",
-    projet: "Résidence Les Jardins",
-    chantier: "Chantier A - Appartements",
-    date: "2024-01-19",
-    heure: "09:00",
-    duree: 60,
-    type: "inspection",
-    adresse: "15 Rue de la Paix, 75001 Paris",
-    latitude: 48.8566,
-    longitude: 2.3522,
-  },
-  {
-    id: "v2",
-    titre: "Réception finitions",
-    projet: "Immeuble Le Panorama",
-    chantier: "Chantier C - Façades",
-    date: "2024-01-19",
-    heure: "14:00",
-    duree: 90,
-    type: "réception",
-    adresse: "42 Avenue des Champs, 75008 Paris",
-    latitude: 48.8705,
-    longitude: 2.3074,
-  },
-  {
-    id: "v3",
-    titre: "Suivi avancement",
-    projet: "Résidence Les Jardins",
-    chantier: "Chantier B - Parking",
-    date: "2024-01-20",
-    heure: "10:30",
-    duree: 45,
-    type: "suivi",
-    adresse: "15 Rue de la Paix, 75001 Paris",
-    latitude: 48.8566,
-    longitude: 2.3522,
-  },
-  {
-    id: "v4",
-    titre: "Inspection électricité",
-    projet: "Résidence Le Parc",
-    chantier: "Chantier D - Espaces verts",
-    date: "2024-01-21",
-    heure: "11:00",
-    duree: 60,
-    type: "inspection",
-    adresse: "8 Boulevard du Parc, 75016 Paris",
-    latitude: 48.8569,
-    longitude: 2.2776,
-  },
-  {
-    id: "v5",
-    titre: "Réception finale",
-    projet: "Résidence Les Jardins",
-    chantier: "Chantier A - Appartements",
-    date: "2024-01-22",
-    heure: "15:00",
-    duree: 120,
-    type: "réception",
-    adresse: "15 Rue de la Paix, 75001 Paris",
-    latitude: 48.8566,
-    longitude: 2.3522,
-  },
-];
-
-const chantiers: Chantier[] = [
-  {
-    id: "c1",
-    nom: "Chantier A - Appartements",
-    projet: "Résidence Les Jardins",
-    adresse: "15 Rue de la Paix, 75001 Paris",
-    latitude: 48.8566,
-    longitude: 2.3522,
-    ville: "Paris",
-  },
-  {
-    id: "c2",
-    nom: "Chantier B - Parking",
-    projet: "Résidence Les Jardins",
-    adresse: "15 Rue de la Paix, 75001 Paris",
-    latitude: 48.8566,
-    longitude: 2.3522,
-    ville: "Paris",
-  },
-  {
-    id: "c3",
-    nom: "Chantier C - Façades",
-    projet: "Immeuble Le Panorama",
-    adresse: "42 Avenue des Champs, 75008 Paris",
-    latitude: 48.8705,
-    longitude: 2.3074,
-    ville: "Paris",
-  },
-  {
-    id: "c4",
-    nom: "Chantier D - Espaces verts",
-    projet: "Résidence Le Parc",
-    adresse: "8 Boulevard du Parc, 75016 Paris",
-    latitude: 48.8569,
-    longitude: 2.2776,
-    ville: "Paris",
-  },
-];
+import { type VisiteChantier } from "@/data/visites";
+import { useProjets } from "@/contexts/ProjetsContext";
+import { useVisites } from "@/contexts/VisitesContext";
+import { useTimeline } from "@/contexts/TimelineContext";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { isEtapeEnRetard, getEtapeActuelle } from "@/data/timeline";
 
 const Planning = () => {
-  const [viewMode, setViewMode] = useState<"agenda" | "carte">("agenda");
-  const [agendaView, setAgendaView] = useState<"jour" | "semaine" | "mois">("semaine");
+  const navigate = useNavigate();
+  const { projets } = useProjets();
+  const { visites, addVisite } = useVisites();
+  const { getTimelineByProjet } = useTimeline();
+  const [viewMode, setViewMode] = useState<"calendrier" | "liste">("calendrier");
+  const [agendaView, setAgendaView] = useState<"jour" | "semaine" | "mois">("mois");
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [visites, setVisites] = useState<VisiteChantier[]>(visitesInitiales);
-  const [isTourneeDialogOpen, setIsTourneeDialogOpen] = useState(false);
-  const [selectedChantiers, setSelectedChantiers] = useState<string[]>([]);
-  const [tourneeDate, setTourneeDate] = useState("");
-  const [tourneeHeure, setTourneeHeure] = useState("");
-  const [ordreVisite, setOrdreVisite] = useState<string[]>([]);
+  const [isVisiteDialogOpen, setIsVisiteDialogOpen] = useState(false);
+  
+  // Filtres
+  const [projetFilter, setProjetFilter] = useState<string>("all");
+  const [dateFilter, setDateFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Formulaire pour une visite
+  const [visiteForm, setVisiteForm] = useState<{
+    titre: string;
+    projetId: string;
+    chantier: string;
+    date: string;
+    heure: string;
+    duree: number;
+    type: "inspection" | "suivi" | "réception";
+    adresse: string;
+    objectif: string;
+  }>({
+    titre: "",
+    projetId: "",
+    chantier: "",
+    date: "",
+    heure: "",
+    duree: 60,
+    type: "suivi",
+    adresse: "",
+    objectif: "",
+  });
 
   // Calculer les dates pour la vue semaine
   const semaineDates = useMemo(() => {
@@ -200,42 +108,75 @@ const Planning = () => {
     return dates;
   }, [currentDate]);
 
-  // Filtrer les visites selon la vue
+  // Filtrer les visites
   const filteredVisites = useMemo(() => {
-    if (agendaView === "jour") {
-      return visites.filter((v) => isSameDay(parseISO(v.date), currentDate));
-    } else if (agendaView === "semaine") {
-      const start = startOfWeek(currentDate, { weekStartsOn: 1 });
-      const end = endOfWeek(currentDate, { weekStartsOn: 1 });
-      return visites.filter((v) => {
-        const visitDate = parseISO(v.date);
-        return visitDate >= start && visitDate <= end;
-      });
-    } else {
-      const start = startOfMonth(currentDate);
-      const end = endOfMonth(currentDate);
-      return visites.filter((v) => {
-        const visitDate = parseISO(v.date);
-        return visitDate >= start && visitDate <= end;
-      });
+    let filtered = visites;
+    
+    // Filtre par projet
+    if (projetFilter !== "all") {
+      filtered = filtered.filter((v) => v.projetId === projetFilter);
     }
-  }, [visites, currentDate, agendaView]);
-
-  // Visites aujourd'hui pour la carte
-  const visitesAujourdhui = useMemo(() => {
-    const aujourdhui = new Date();
-    return visites.filter((v) => isSameDay(parseISO(v.date), aujourdhui));
-  }, [visites]);
-
-  // Visites cette semaine pour la carte
-  const visitesCetteSemaine = useMemo(() => {
-    const start = startOfWeek(new Date(), { weekStartsOn: 1 });
-    const end = endOfWeek(new Date(), { weekStartsOn: 1 });
-    return visites.filter((v) => {
-      const visitDate = parseISO(v.date);
-      return visitDate >= start && visitDate <= end;
-    });
-  }, [visites]);
+    
+    // Filtre par date
+    if (dateFilter !== "all") {
+      const aujourdhui = new Date();
+      const debutMois = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth(), 1);
+      const finMois = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth() + 1, 0);
+      
+      switch (dateFilter) {
+        case "aujourdhui":
+          filtered = filtered.filter((v) => isSameDay(parseISO(v.date), aujourdhui));
+          break;
+        case "semaine":
+          const start = startOfWeek(aujourdhui, { weekStartsOn: 1 });
+          const end = endOfWeek(aujourdhui, { weekStartsOn: 1 });
+          filtered = filtered.filter((v) => {
+            const visitDate = parseISO(v.date);
+            return visitDate >= start && visitDate <= end;
+          });
+          break;
+        case "mois":
+          filtered = filtered.filter((v) => {
+            const visitDate = parseISO(v.date);
+            return visitDate >= debutMois && visitDate <= finMois;
+          });
+          break;
+      }
+    }
+    
+    // Recherche
+    if (searchQuery) {
+      filtered = filtered.filter(
+        (v) =>
+          v.titre.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          v.projet.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          v.chantier.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+    }
+    
+    // Filtre selon la vue calendrier
+    if (viewMode === "calendrier") {
+      if (agendaView === "jour") {
+        filtered = filtered.filter((v) => isSameDay(parseISO(v.date), currentDate));
+      } else if (agendaView === "semaine") {
+        const start = startOfWeek(currentDate, { weekStartsOn: 1 });
+        const end = endOfWeek(currentDate, { weekStartsOn: 1 });
+        filtered = filtered.filter((v) => {
+          const visitDate = parseISO(v.date);
+          return visitDate >= start && visitDate <= end;
+        });
+      } else {
+        const start = startOfMonth(currentDate);
+        const end = endOfMonth(currentDate);
+        filtered = filtered.filter((v) => {
+          const visitDate = parseISO(v.date);
+          return visitDate >= start && visitDate <= end;
+        });
+      }
+    }
+    
+    return filtered;
+  }, [visites, currentDate, agendaView, projetFilter, dateFilter, searchQuery, viewMode]);
 
   const handlePrevious = () => {
     if (agendaView === "jour") {
@@ -261,73 +202,123 @@ const Planning = () => {
     setCurrentDate(new Date());
   };
 
-  const handlePlanifierTournee = () => {
-    setSelectedChantiers([]);
-    setOrdreVisite([]);
-    setTourneeDate("");
-    setTourneeHeure("");
-    setIsTourneeDialogOpen(true);
+  const handlePlanifierVisite = () => {
+    setVisiteForm({
+      titre: "",
+      projetId: "",
+      chantier: "",
+      date: "",
+      heure: "",
+      duree: 60,
+      type: "suivi",
+      adresse: "",
+      objectif: "",
+    });
+    setIsVisiteDialogOpen(true);
   };
 
-  const handleToggleChantier = (chantierId: string) => {
-    setSelectedChantiers((prev) => {
-      if (prev.includes(chantierId)) {
-        return prev.filter((id) => id !== chantierId);
-      } else {
-        return [...prev, chantierId];
+  // Créer automatiquement une visite si chantier en retard
+  useEffect(() => {
+    projets.forEach((projet) => {
+      const etapeActuelle = getEtapeActuelle(projet.id);
+      if (etapeActuelle && isEtapeEnRetard(etapeActuelle)) {
+        // Vérifier si une visite n'existe pas déjà pour ce projet aujourd'hui
+        const aujourdhui = new Date().toISOString().split("T")[0];
+        const visiteExistante = visites.find(
+          (v) => v.projetId === projet.id && v.date === aujourdhui && v.titre.includes("retard")
+        );
+        
+        if (!visiteExistante) {
+          const visiteAuto: VisiteChantier = {
+            id: crypto.randomUUID(),
+            titre: `Visite contrôle - Chantier en retard: ${etapeActuelle.nom}`,
+            projet: projet.nom,
+            projetId: projet.id,
+            chantier: `Chantier - ${etapeActuelle.nom}`,
+            date: aujourdhui,
+            heure: "09:00",
+            duree: 60,
+            type: "inspection",
+            adresse: projet.adresse || "",
+            objectif: `Contrôle du chantier en retard - Étape "${etapeActuelle.nom}"`,
+            checklist: [
+              { id: crypto.randomUUID(), libelle: "Avancement OK", statut: "à_faire" },
+              { id: crypto.randomUUID(), libelle: "Photos prises", statut: "à_faire" },
+              { id: crypto.randomUUID(), libelle: "Matériaux livrés", statut: "à_faire" },
+              { id: crypto.randomUUID(), libelle: "Anomalies", statut: "à_faire" },
+            ],
+            photos: [],
+            compteRendu: "",
+            statut: "planifiée",
+          };
+          addVisite(visiteAuto);
+          toast.info(`Visite automatique créée pour le projet "${projet.nom}" (chantier en retard)`);
+        }
       }
     });
-  };
+  }, [projets, visites, addVisite]);
 
-  const handleValiderTournee = () => {
-    if (selectedChantiers.length === 0) {
-      toast.error("Sélectionnez au moins un chantier");
+  // Rappels automatiques (simulation)
+  useEffect(() => {
+    const checkRappels = () => {
+      const aujourdhui = new Date();
+      visites.forEach((visite) => {
+        const dateVisite = parseISO(visite.date);
+        const diffDays = Math.ceil((dateVisite.getTime() - aujourdhui.getTime()) / (1000 * 60 * 60 * 24));
+        const diffHours = Math.ceil((dateVisite.getTime() - aujourdhui.getTime()) / (1000 * 60 * 60));
+        
+        // Rappel J-1
+        if (diffDays === 1 && !visite.statut?.includes("rappel_j1")) {
+          toast.info(`Rappel: Visite "${visite.titre}" prévue demain à ${visite.heure}`);
+        }
+        
+        // Rappel 1h avant
+        if (diffHours === 1 && !visite.statut?.includes("rappel_1h")) {
+          toast.info(`Rappel: Visite "${visite.titre}" dans 1 heure`);
+        }
+      });
+    };
+    
+    // Vérifier toutes les minutes
+    const interval = setInterval(checkRappels, 60000);
+    checkRappels(); // Vérifier immédiatement
+    
+    return () => clearInterval(interval);
+  }, [visites]);
+
+  const handleValiderVisite = () => {
+    if (!visiteForm.titre || !visiteForm.projetId || !visiteForm.date || !visiteForm.heure) {
+      toast.error("Veuillez remplir tous les champs obligatoires");
       return;
     }
-    if (!tourneeDate || !tourneeHeure) {
-      toast.error("Remplissez la date et l'heure");
-      return;
-    }
 
-    // Créer les visites pour la tournée
-    const ordre = ordreVisite.length > 0 ? ordreVisite : selectedChantiers;
-    const nouvellesVisites: VisiteChantier[] = ordre.map((chantierId, index) => {
-      const chantier = chantiers.find((c) => c.id === chantierId);
-      if (!chantier) return null;
-      
-      const heureVisite = new Date(`${tourneeDate}T${tourneeHeure}`);
-      heureVisite.setMinutes(heureVisite.getMinutes() + index * 60); // 1h entre chaque visite
+    const projet = projets.find((p) => p.id === visiteForm.projetId);
+    const nouvelleVisite: VisiteChantier = {
+      id: crypto.randomUUID(),
+      titre: visiteForm.titre,
+      projet: projet?.nom || "",
+      projetId: visiteForm.projetId,
+      chantier: visiteForm.chantier,
+      date: visiteForm.date,
+      heure: visiteForm.heure,
+      duree: visiteForm.duree,
+      type: visiteForm.type,
+      adresse: visiteForm.adresse || projet?.adresse || "",
+      objectif: visiteForm.objectif,
+      checklist: [
+        { id: crypto.randomUUID(), libelle: "Avancement OK", statut: "à_faire" },
+        { id: crypto.randomUUID(), libelle: "Photos prises", statut: "à_faire" },
+        { id: crypto.randomUUID(), libelle: "Matériaux livrés", statut: "à_faire" },
+        { id: crypto.randomUUID(), libelle: "Anomalies détectées", statut: "à_faire" },
+      ],
+      photos: [],
+      compteRendu: "",
+      statut: "planifiée",
+    };
 
-      return {
-        id: crypto.randomUUID(),
-        titre: `Visite tournée - ${chantier.nom}`,
-        projet: chantier.projet,
-        chantier: chantier.nom,
-        date: tourneeDate,
-        heure: format(heureVisite, "HH:mm"),
-        duree: 60,
-        type: "suivi" as const,
-        adresse: chantier.adresse,
-        latitude: chantier.latitude,
-        longitude: chantier.longitude,
-      };
-    }).filter(Boolean) as VisiteChantier[];
-
-    setVisites((prev) => [...prev, ...nouvellesVisites]);
-    toast.success(`Tournée planifiée avec ${nouvellesVisites.length} visites`);
-    setIsTourneeDialogOpen(false);
-  };
-
-  const handleMoveChantier = (index: number, direction: "up" | "down") => {
-    if (direction === "up" && index > 0) {
-      const newOrdre = [...ordreVisite];
-      [newOrdre[index], newOrdre[index - 1]] = [newOrdre[index - 1], newOrdre[index]];
-      setOrdreVisite(newOrdre);
-    } else if (direction === "down" && index < ordreVisite.length - 1) {
-      const newOrdre = [...ordreVisite];
-      [newOrdre[index], newOrdre[index + 1]] = [newOrdre[index + 1], newOrdre[index]];
-      setOrdreVisite(newOrdre);
-    }
+    addVisite(nouvelleVisite);
+    toast.success("Visite planifiée avec succès !");
+    setIsVisiteDialogOpen(false);
   };
 
   const getTypeBadge = (type: VisiteChantier["type"]) => {
@@ -352,7 +343,7 @@ const Planning = () => {
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>
               <h1 className="mb-2 text-3xl font-semibold tracking-tight sm:text-4xl text-gray-900">
-                Planning & Déplacements
+                Planning des visites
               </h1>
               <p className="text-sm text-gray-600">
                 Gérez vos visites chantier et planifiez vos déplacements
@@ -360,39 +351,84 @@ const Planning = () => {
             </div>
             <div className="flex gap-3">
               <Button
-                variant={viewMode === "agenda" ? "default" : "outline"}
-                onClick={() => setViewMode("agenda")}
-                className={viewMode === "agenda" ? "bg-gradient-to-r from-[#242f3a] to-[#bca627] text-white" : "border-[#242f3a]/30"}
+                variant={viewMode === "calendrier" ? "default" : "outline"}
+                onClick={() => setViewMode("calendrier")}
+                className={viewMode === "calendrier" ? "bg-gradient-to-r from-[#242f3a] to-[#bca627] text-white" : "border-[#242f3a]/30"}
               >
                 <Calendar className="mr-2 h-4 w-4" />
-                Agenda
+                Calendrier
               </Button>
               <Button
-                variant={viewMode === "carte" ? "default" : "outline"}
-                onClick={() => setViewMode("carte")}
-                className={viewMode === "carte" ? "bg-gradient-to-r from-[#242f3a] to-[#bca627] text-white" : "border-[#242f3a]/30"}
+                variant={viewMode === "liste" ? "default" : "outline"}
+                onClick={() => setViewMode("liste")}
+                className={viewMode === "liste" ? "bg-gradient-to-r from-[#242f3a] to-[#bca627] text-white" : "border-[#242f3a]/30"}
               >
-                <MapPin className="mr-2 h-4 w-4" />
-                Carte
+                <Building2 className="mr-2 h-4 w-4" />
+                Liste
               </Button>
               <Button
-                onClick={handlePlanifierTournee}
+                onClick={handlePlanifierVisite}
                 className="bg-gradient-to-r from-[#242f3a] to-[#bca627] hover:from-[#242f3a] hover:to-[#bca627]/90 text-white border-0"
               >
-                <Navigation className="mr-2 h-4 w-4" />
-                Planifier une tournée
+                <Plus className="mr-2 h-4 w-4" />
+                Planifier une visite
               </Button>
             </div>
           </div>
         </BlurFade>
 
-        {viewMode === "agenda" ? (
-          /* Vue Agenda */
+        {/* Filtres */}
+        <BlurFade inView delay={0.05}>
+          <Card className="border border-[#242f3a]/20 bg-white">
+            <CardContent className="p-4">
+              <div className="flex flex-wrap gap-3">
+                <div className="flex-1 min-w-[200px]">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                    <Input
+                      placeholder="Rechercher une visite..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-10 bg-white border-[#242f3a]/30 text-gray-900"
+                    />
+                  </div>
+                </div>
+                <Select value={projetFilter} onValueChange={setProjetFilter}>
+                  <SelectTrigger className="w-[200px] bg-white border-[#242f3a]/30">
+                    <SelectValue placeholder="Tous les projets" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Tous les projets</SelectItem>
+                    {projets.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.nom}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={dateFilter} onValueChange={setDateFilter}>
+                  <SelectTrigger className="w-[180px] bg-white border-[#242f3a]/30">
+                    <SelectValue placeholder="Toutes les dates" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Toutes les dates</SelectItem>
+                    <SelectItem value="aujourdhui">Aujourd'hui</SelectItem>
+                    <SelectItem value="semaine">Cette semaine</SelectItem>
+                    <SelectItem value="mois">Ce mois</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+        </BlurFade>
+
+        {viewMode === "calendrier" ? (
+          /* Vue Calendrier */
           <BlurFade inView delay={0.1}>
             <Card className="card-3d border border-[#242f3a]/20 bg-white text-gray-900 backdrop-blur-xl group shadow-sm">
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-gray-900">Agenda</CardTitle>
+                  <CardTitle className="text-gray-900">Calendrier</CardTitle>
                   <div className="flex items-center gap-3">
                     <div className="flex gap-1 border border-[#242f3a]/30 rounded">
                       <Button
@@ -461,7 +497,8 @@ const Planning = () => {
                     {getVisitesForDate(currentDate).map((visite) => (
                       <div
                         key={visite.id}
-                        className="border border-[#242f3a]/20 rounded-lg p-4 hover:bg-[#242f3a]/5"
+                        className="border border-[#242f3a]/20 rounded-lg p-4 hover:bg-[#242f3a]/5 cursor-pointer transition-colors"
+                        onClick={() => navigate(`/planning/${visite.id}`)}
                       >
                         <div className="flex items-start justify-between">
                           <div className="flex-1">
@@ -505,8 +542,12 @@ const Planning = () => {
                             {visitesDuJour.map((visite) => (
                               <div
                                 key={visite.id}
-                                className="text-xs p-1 bg-[#242f3a]/10 rounded cursor-pointer hover:bg-[#242f3a]/20"
+                                className="text-xs p-1 bg-[#242f3a]/10 rounded cursor-pointer hover:bg-[#242f3a]/20 transition-colors"
                                 title={`${visite.heure} - ${visite.titre}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/planning/${visite.id}`);
+                                }}
                               >
                                 <div className="font-medium text-gray-900">{visite.heure}</div>
                                 <div className="text-gray-600 truncate">{visite.titre}</div>
@@ -542,8 +583,12 @@ const Planning = () => {
                             {visitesDuJour.slice(0, 2).map((visite) => (
                               <div
                                 key={visite.id}
-                                className="text-xs p-0.5 bg-[#242f3a]/10 rounded truncate"
+                                className="text-xs p-0.5 bg-[#242f3a]/10 rounded truncate cursor-pointer hover:bg-[#242f3a]/20 transition-colors"
                                 title={`${visite.heure} - ${visite.titre}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/planning/${visite.id}`);
+                                }}
                               >
                                 {visite.heure}
                               </div>
@@ -561,221 +606,208 @@ const Planning = () => {
             </Card>
           </BlurFade>
         ) : (
-          /* Vue Carte */
+          /* Vue Liste */
           <BlurFade inView delay={0.1}>
-            <Card className="card-3d border border-[#242f3a]/20 bg-white text-gray-900 backdrop-blur-xl group shadow-sm">
+            <Card className="border border-[#242f3a]/20 bg-white">
               <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-gray-900">Carte des chantiers</CardTitle>
-                  <Select defaultValue="aujourdhui">
-                    <SelectTrigger className="w-[180px] border-[#242f3a]/30">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="aujourdhui">Aujourd'hui</SelectItem>
-                      <SelectItem value="semaine">Cette semaine</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                <CardTitle className="text-gray-900">Liste des visites ({filteredVisites.length})</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="h-[600px] bg-gray-100 rounded-lg border border-[#242f3a]/20 relative overflow-hidden">
-                  {/* Carte simplifiée - placeholder pour intégration Google Maps/Leaflet */}
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="text-center text-gray-500">
-                      <MapPin className="h-16 w-16 mx-auto mb-4 text-gray-400" />
-                      <p className="text-lg font-medium mb-2">Carte des chantiers</p>
-                      <p className="text-sm">
-                        {visitesAujourdhui.length} visite(s) aujourd'hui
-                      </p>
-                      <p className="text-sm">
-                        {visitesCetteSemaine.length} visite(s) cette semaine
-                      </p>
-                    </div>
-                  </div>
-                  
-                  {/* Points de chantiers (simulés) */}
-                  {chantiers.map((chantier, index) => {
-                    const hasVisite = visitesAujourdhui.some((v) => v.chantier === chantier.nom);
-                    if (!hasVisite) return null;
-                    
-                    // Position simulée sur la carte (pourrait être calculée avec les coordonnées réelles)
-                    const left = 20 + (index % 3) * 30;
-                    const top = 20 + Math.floor(index / 3) * 30;
-                    
-                    return (
-                      <div
-                        key={chantier.id}
-                        className="absolute cursor-pointer group"
-                        style={{ left: `${left}%`, top: `${top}%` }}
-                        onClick={() => toast.info(`Chantier: ${chantier.nom}`)}
-                      >
-                        <div className="relative">
-                          <div className="h-4 w-4 bg-[#bca627] rounded-full border-2 border-white shadow-lg group-hover:scale-150 transition-transform" />
-                          <div className="absolute left-1/2 -translate-x-1/2 top-6 whitespace-nowrap bg-[#242f3a] text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity">
-                            {chantier.nom}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                
-                {/* Liste des visites */}
-                <div className="mt-4 space-y-2">
-                  <p className="text-sm font-medium text-gray-700">Visites planifiées aujourd'hui</p>
-                  {visitesAujourdhui.length > 0 ? (
-                    <div className="space-y-2">
-                      {visitesAujourdhui.map((visite) => (
-                        <div
-                          key={visite.id}
-                          className="border border-[#242f3a]/20 rounded-lg p-3 hover:bg-[#242f3a]/5"
-                        >
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <p className="font-medium text-gray-900">{visite.titre}</p>
-                              <p className="text-sm text-gray-600">
-                                {visite.chantier} • {visite.heure}
-                              </p>
-                            </div>
-                            {getTypeBadge(visite.type)}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-gray-500">Aucune visite aujourd'hui</p>
-                  )}
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="border-[#242f3a]/20">
+                        <TableHead className="font-semibold text-gray-900">Date / Heure</TableHead>
+                        <TableHead className="font-semibold text-gray-900">Titre</TableHead>
+                        <TableHead className="font-semibold text-gray-900">Projet</TableHead>
+                        <TableHead className="font-semibold text-gray-900">Chantier</TableHead>
+                        <TableHead className="font-semibold text-gray-900">Type</TableHead>
+                        <TableHead className="font-semibold text-gray-900">Adresse</TableHead>
+                        <TableHead className="text-right font-semibold text-gray-900">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredVisites.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={7} className="text-center py-8 text-gray-500">
+                            Aucune visite trouvée
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        filteredVisites.map((visite) => (
+                          <TableRow
+                            key={visite.id}
+                            className="border-[#242f3a]/20 hover:bg-[#242f3a]/5 cursor-pointer"
+                            onClick={() => navigate(`/planning/${visite.id}`)}
+                          >
+                            <TableCell className="font-medium text-gray-900">
+                              <div className="flex flex-col">
+                                <span>{format(parseISO(visite.date), "d MMM yyyy", { locale: fr })}</span>
+                                <span className="text-sm text-gray-600">{visite.heure}</span>
+                              </div>
+                            </TableCell>
+                            <TableCell className="font-medium text-gray-900">{visite.titre}</TableCell>
+                            <TableCell className="text-gray-700">{visite.projet}</TableCell>
+                            <TableCell className="text-gray-700">{visite.chantier}</TableCell>
+                            <TableCell>{getTypeBadge(visite.type)}</TableCell>
+                            <TableCell className="text-gray-700">{visite.adresse}</TableCell>
+                            <TableCell className="text-right">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/planning/${visite.id}`);
+                                }}
+                                className="text-[#bca627] hover:text-[#bca627]/80"
+                              >
+                                <Eye className="h-4 w-4" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
                 </div>
               </CardContent>
             </Card>
           </BlurFade>
         )}
 
-        {/* Dialog Planifier une tournée */}
-        <Dialog open={isTourneeDialogOpen} onOpenChange={setIsTourneeDialogOpen}>
-          <DialogContent className="max-w-2xl">
+        {/* Dialog Planifier une visite */}
+        <Dialog open={isVisiteDialogOpen} onOpenChange={setIsVisiteDialogOpen}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Planifier une tournée</DialogTitle>
+              <DialogTitle>Planifier une visite</DialogTitle>
               <DialogDescription>
-                Sélectionnez plusieurs chantiers dans une même zone et planifiez une tournée
+                Créez une nouvelle visite chantier
               </DialogDescription>
             </DialogHeader>
-            <div className="space-y-6 mt-4">
-              {/* Sélection des chantiers */}
-              <div>
-                <p className="text-sm font-medium text-gray-700 mb-3">Sélectionner les chantiers</p>
-                <div className="space-y-2 max-h-60 overflow-y-auto">
-                  {chantiers.map((chantier) => (
-                    <div
-                      key={chantier.id}
-                      className={`flex items-center justify-between p-3 border rounded-lg cursor-pointer transition-colors ${
-                        selectedChantiers.includes(chantier.id)
-                          ? "border-[#242f3a] bg-[#242f3a]/10"
-                          : "border-[#242f3a]/20 hover:bg-[#242f3a]/5"
-                      }`}
-                      onClick={() => {
-                        handleToggleChantier(chantier.id);
-                        if (!ordreVisite.includes(chantier.id) && selectedChantiers.includes(chantier.id)) {
-                          setOrdreVisite([...ordreVisite, chantier.id]);
-                        } else if (!selectedChantiers.includes(chantier.id)) {
-                          setOrdreVisite(ordreVisite.filter((id) => id !== chantier.id));
-                        }
-                      }}
-                    >
-                      <div>
-                        <p className="font-medium text-gray-900">{chantier.nom}</p>
-                        <p className="text-sm text-gray-600">{chantier.projet}</p>
-                        <p className="text-xs text-gray-500">{chantier.adresse}</p>
-                      </div>
-                      {selectedChantiers.includes(chantier.id) && (
-                        <CheckCircle2 className="h-5 w-5 text-[#bca627]" />
-                      )}
-                    </div>
-                  ))}
-                </div>
+            <div className="space-y-4 mt-4">
+              <div className="space-y-2">
+                <Label htmlFor="titre">Titre de la visite *</Label>
+                <Input
+                  id="titre"
+                  value={visiteForm.titre}
+                  onChange={(e) => setVisiteForm({ ...visiteForm, titre: e.target.value })}
+                  placeholder="Ex: Visite de contrôle"
+                  className="border-[#242f3a]/30"
+                />
               </div>
-
-              {/* Ordre de visite */}
-              {selectedChantiers.length > 0 && (
-                <div>
-                  <p className="text-sm font-medium text-gray-700 mb-3">Ordre de visite</p>
-                  <div className="space-y-2">
-                    {(ordreVisite.length > 0 ? ordreVisite : selectedChantiers).map((chantierId, index) => {
-                      const chantier = chantiers.find((c) => c.id === chantierId);
-                      if (!chantier) return null;
-                      return (
-                        <div
-                          key={chantierId}
-                          className="flex items-center gap-2 p-2 border border-[#242f3a]/20 rounded"
-                        >
-                          <span className="text-sm font-medium text-[#bca627] w-6">{index + 1}.</span>
-                          <div className="flex-1">
-                            <p className="text-sm font-medium text-gray-900">{chantier.nom}</p>
-                            <p className="text-xs text-gray-500">{chantier.adresse}</p>
-                          </div>
-                          <div className="flex gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleMoveChantier(index, "up")}
-                              disabled={index === 0}
-                              className="h-6 w-6 p-0"
-                            >
-                              ↑
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleMoveChantier(index, "down")}
-                              disabled={index === (ordreVisite.length > 0 ? ordreVisite : selectedChantiers).length - 1}
-                              className="h-6 w-6 p-0"
-                            >
-                              ↓
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Date et heure */}
               <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium text-gray-700 mb-1 block">Date</label>
+                <div className="space-y-2">
+                  <Label htmlFor="projet">Projet *</Label>
+                  <Select
+                    value={visiteForm.projetId}
+                    onValueChange={(value) => setVisiteForm({ ...visiteForm, projetId: value })}
+                  >
+                    <SelectTrigger className="border-[#242f3a]/30">
+                      <SelectValue placeholder="Sélectionner un projet" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {projets.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.nom}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="type">Type *</Label>
+                  <Select
+                    value={visiteForm.type}
+                    onValueChange={(value: "inspection" | "suivi" | "réception") =>
+                      setVisiteForm({ ...visiteForm, type: value })
+                    }
+                  >
+                    <SelectTrigger className="border-[#242f3a]/30">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="inspection">Inspection</SelectItem>
+                      <SelectItem value="suivi">Suivi</SelectItem>
+                      <SelectItem value="réception">Réception</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="chantier">Chantier</Label>
+                <Input
+                  id="chantier"
+                  value={visiteForm.chantier}
+                  onChange={(e) => setVisiteForm({ ...visiteForm, chantier: e.target.value })}
+                  placeholder="Ex: Chantier A - Appartements"
+                  className="border-[#242f3a]/30"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="date">Date *</Label>
                   <Input
+                    id="date"
                     type="date"
-                    value={tourneeDate}
-                    onChange={(e) => setTourneeDate(e.target.value)}
+                    value={visiteForm.date}
+                    onChange={(e) => setVisiteForm({ ...visiteForm, date: e.target.value })}
                     className="border-[#242f3a]/30"
                   />
                 </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700 mb-1 block">Heure de départ</label>
+                <div className="space-y-2">
+                  <Label htmlFor="heure">Heure *</Label>
                   <Input
+                    id="heure"
                     type="time"
-                    value={tourneeHeure}
-                    onChange={(e) => setTourneeHeure(e.target.value)}
+                    value={visiteForm.heure}
+                    onChange={(e) => setVisiteForm({ ...visiteForm, heure: e.target.value })}
+                    className="border-[#242f3a]/30"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="duree">Durée (min)</Label>
+                  <Input
+                    id="duree"
+                    type="number"
+                    value={visiteForm.duree}
+                    onChange={(e) => setVisiteForm({ ...visiteForm, duree: parseInt(e.target.value) || 60 })}
                     className="border-[#242f3a]/30"
                   />
                 </div>
               </div>
-
-              <div className="flex justify-end gap-2">
+              <div className="space-y-2">
+                <Label htmlFor="adresse">Adresse</Label>
+                <Input
+                  id="adresse"
+                  value={visiteForm.adresse}
+                  onChange={(e) => setVisiteForm({ ...visiteForm, adresse: e.target.value })}
+                  placeholder="Adresse du chantier"
+                  className="border-[#242f3a]/30"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="objectif">Objectif</Label>
+                <Textarea
+                  id="objectif"
+                  value={visiteForm.objectif}
+                  onChange={(e) => setVisiteForm({ ...visiteForm, objectif: e.target.value })}
+                  placeholder="Décrivez l'objectif de cette visite..."
+                  className="border-[#242f3a]/30 min-h-[100px]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-4">
                 <Button
                   variant="outline"
-                  onClick={() => setIsTourneeDialogOpen(false)}
+                  onClick={() => setIsVisiteDialogOpen(false)}
                   className="border-[#242f3a]/30"
                 >
                   Annuler
                 </Button>
                 <Button
-                  onClick={handleValiderTournee}
+                  onClick={handleValiderVisite}
                   className="bg-gradient-to-r from-[#242f3a] to-[#bca627] text-white"
                 >
-                  Planifier la tournée
+                  Planifier la visite
                 </Button>
               </div>
             </div>
@@ -787,4 +819,3 @@ const Planning = () => {
 };
 
 export default Planning;
-

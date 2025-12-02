@@ -4,6 +4,10 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { ProjetsProvider } from "@/contexts/ProjetsContext";
+import { TimelineProvider } from "@/contexts/TimelineContext";
+import { FacturesProvider } from "@/contexts/FacturesContext";
+import { VisitesProvider } from "@/contexts/VisitesContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Landing from "./pages/Landing";
 import Dashboard from "./pages/Dashboard";
@@ -18,18 +22,24 @@ import RapportFinancier from "./pages/RapportFinancier";
 import Projets from "./pages/Projets";
 import FicheProjet from "./pages/FicheProjet";
 import Planning from "./pages/Planning";
+import VisiteDetail from "./pages/VisiteDetail";
 import Parametres from "./pages/Parametres";
+import Fournisseurs from "./pages/Fournisseurs";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <AuthProvider>
-        <BrowserRouter>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <Toaster />
+          <Sonner />
+          <AuthProvider>
+            <ProjetsProvider>
+              <TimelineProvider>
+                <FacturesProvider>
+                  <VisitesProvider>
+                    <BrowserRouter>
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/login" element={<Login />} />
@@ -59,6 +69,14 @@ const App = () => (
             />
             <Route
               path="/factures"
+              element={
+                <ProtectedRoute>
+                  <Factures />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/factures/:id"
               element={
                 <ProtectedRoute>
                   <Factures />
@@ -113,29 +131,57 @@ const App = () => (
                 </ProtectedRoute>
               }
             />
+                  <Route
+                    path="/planning"
+                    element={
+                      <ProtectedRoute>
+                        <Planning />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/planning/:id"
+                    element={
+                      <ProtectedRoute>
+                        <VisiteDetail />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/parametres"
+                    element={
+                      <ProtectedRoute>
+                        <Parametres />
+                      </ProtectedRoute>
+                    }
+                  />
             <Route
-              path="/planning"
+              path="/fournisseurs"
               element={
                 <ProtectedRoute>
-                  <Planning />
+                  <Fournisseurs />
                 </ProtectedRoute>
               }
             />
             <Route
-              path="/parametres"
+              path="/fournisseurs/:id"
               element={
                 <ProtectedRoute>
-                  <Parametres />
+                  <Fournisseurs />
                 </ProtectedRoute>
               }
             />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
-          </Routes>
-        </BrowserRouter>
-      </AuthProvider>
-    </TooltipProvider>
-  </QueryClientProvider>
+              </Routes>
+                    </BrowserRouter>
+                  </VisitesProvider>
+                </FacturesProvider>
+              </TimelineProvider>
+            </ProjetsProvider>
+          </AuthProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
 );
 
 export default App;

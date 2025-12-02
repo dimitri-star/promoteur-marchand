@@ -1,4 +1,4 @@
-import { LayoutDashboard, Receipt, TrendingUp, LogOut, Building2, Calendar, Settings } from "lucide-react";
+import { LayoutDashboard, Receipt, TrendingUp, LogOut, Building2, Calendar, Settings, Users } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -21,6 +21,7 @@ const items = [
   { title: "Projets", url: "/projets", icon: Building2 },
   { title: "Planning", url: "/planning", icon: Calendar },
   { title: "Factures", url: "/factures", icon: Receipt },
+  { title: "Fournisseurs", url: "/fournisseurs", icon: Users },
   { title: "Rapport Financier", url: "/rapport-financier", icon: TrendingUp },
   { title: "Paramètres", url: "/parametres", icon: Settings },
 ];
