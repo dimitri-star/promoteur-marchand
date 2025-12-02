@@ -1,13 +1,17 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { User, Session, AuthError } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabase';
+
+interface User {
+  id: string;
+  email: string;
+  firstName?: string;
+}
 
 interface AuthContextType {
   user: User | null;
-  session: Session | null;
+  session: { user: User } | null;
   loading: boolean;
-  signUp: (email: string, password: string, firstName?: string) => Promise<{ error: AuthError | null; session: Session | null }>;
-  signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
+  signUp: (email: string, password: string, firstName?: string) => Promise<{ error: Error | null; session: { user: User } | null }>;
+  signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
 }
 
@@ -15,78 +19,68 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<{ user: User } | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Récupérer la session initiale
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
-    });
-
-    // Écouter les changements d'authentification
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
-    });
-
-    return () => subscription.unsubscribe();
+    // Vérifier si un utilisateur est stocké localement
+    const storedUser = localStorage.getItem('user');
+    if (storedUser) {
+      const parsedUser = JSON.parse(storedUser);
+      setUser(parsedUser);
+      setSession({ user: parsedUser });
+    }
+    setLoading(false);
   }, []);
 
   const signUp = async (email: string, password: string, firstName?: string) => {
-    const { data, error } = await supabase.auth.signUp({
+    // Simulation d'inscription - à remplacer par votre propre logique
+    const newUser: User = {
+      id: crypto.randomUUID(),
       email,
-      password,
-      options: {
-        data: {
-          first_name: firstName,
-        },
-        emailRedirectTo: undefined, // Désactiver la redirection email
-      },
-    });
+      firstName: firstName || undefined,
+    };
+    
+    localStorage.setItem('user', JSON.stringify(newUser));
+    setUser(newUser);
+    setSession({ user: newUser });
 
-    // Créer l'utilisateur dans la table users si l'inscription réussit
-    if (data.user && !error) {
-      const { error: insertError } = await supabase
-        .from('users')
-        .insert([
-          {
-            id: data.user.id,
-            email: data.user.email,
-            created_at: new Date().toISOString(),
-          },
-        ]);
-
-      if (insertError) {
-        console.error('Error creating user in users table:', insertError);
-      }
-
-      // Si une session est créée (email confirmation désactivée), on la définit
-      if (data.session) {
-        setSession(data.session);
-        setUser(data.user);
-      }
-    }
-
-    return { error, session: data.session };
+    return { error: null, session: { user: newUser } };
   };
 
   const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    // Simulation de connexion - récupérer l'utilisateur existant si disponible
+    const storedUser = localStorage.getItem('user');
+    let user: User;
+    
+    if (storedUser) {
+      user = JSON.parse(storedUser);
+      // Vérifier que l'email correspond
+      if (user.email !== email) {
+        // Si l'email ne correspond pas, créer un nouvel utilisateur
+        user = {
+          id: crypto.randomUUID(),
+          email,
+        };
+      }
+    } else {
+      user = {
+        id: crypto.randomUUID(),
+        email,
+      };
+    }
+    
+    localStorage.setItem('user', JSON.stringify(user));
+    setUser(user);
+    setSession({ user: user });
 
-    return { error };
+    return { error: null };
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    localStorage.removeItem('user');
+    setUser(null);
+    setSession(null);
   };
 
   const value = {

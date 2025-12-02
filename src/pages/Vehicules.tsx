@@ -43,7 +43,6 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { Edit, Trash2 } from "lucide-react";
 
@@ -121,7 +120,7 @@ const Vehicules = () => {
   const [notificationType, setNotificationType] = useState<"véhicule_prêt" | "document_manquant" | null>(null);
   const [notificationMessage, setNotificationMessage] = useState("");
   
-  // États des données depuis Supabase
+  // États des données
   const [vehicules, setVehicules] = useState<Vehicule[]>([]);
   const [clientsList, setClientsList] = useState<{ id: string; nom: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -135,97 +134,18 @@ const Vehicules = () => {
   const [formKilometrage, setFormKilometrage] = useState<string>("");
   const [editingVehiculeId, setEditingVehiculeId] = useState<string | null>(null);
 
-  // Charger les clients depuis Supabase
+  // Charger les clients
   useEffect(() => {
-    const loadClients = async () => {
-      const { data, error } = await supabase
-        .from('clients')
-        .select('id, nom')
-        .eq('statut', 'actif')
-        .order('nom');
-      
-      if (error) {
-        console.error('Erreur chargement clients:', error);
-      } else {
-        setClientsList(data || []);
-      }
-    };
-    loadClients();
+    // TODO: Remplacer par votre propre logique de chargement de clients
+    setClientsList([]);
   }, []);
 
-  // Charger les véhicules depuis Supabase
+  // Charger les véhicules
   const loadVehicules = async () => {
     setLoading(true);
     try {
-      const { data: vehiculesData, error: vehiculesError } = await supabase
-        .from('vehicules')
-        .select(`
-          *,
-          clients:client_id (id, nom)
-        `)
-        .order('immatriculation');
-
-      if (vehiculesError) {
-        throw vehiculesError;
-      }
-
-      const vehiculesWithRelations = await Promise.all(
-        (vehiculesData || []).map(async (v: any) => {
-          const client = Array.isArray(v.clients) ? v.clients[0] : v.clients;
-
-          const { data: devisData } = await supabase
-            .from('devis')
-            .select('id, numero, date, montant_ttc, statut')
-            .eq('vehicule_id', v.id)
-            .order('date', { ascending: false });
-
-          let facturesData = null;
-          try {
-            const { data } = await supabase
-              .from('factures')
-              .select('id, numero, date, montant_ttc, statut_paiement')
-              .eq('vehicule_id', v.id)
-              .order('date', { ascending: false });
-            facturesData = data;
-          } catch (error) {
-            // Ignorer si la table n'existe pas
-          }
-
-          return {
-            id: v.id,
-            immatriculation: v.immatriculation,
-            marque: v.marque,
-            modele: v.modele,
-            annee: v.annee || 0,
-            kilometrage: v.kilometrage || 0,
-            clientId: v.client_id,
-            clientNom: client?.nom || '',
-            nbDevis: devisData?.length || 0,
-            nbInterventions: 0,
-            infosTechniques: {},
-            notesTechniques: [],
-            devis: (devisData || []).map((d: any) => ({
-              id: d.id,
-              numero: d.numero,
-              date: d.date,
-              montant: Number(d.montant_ttc),
-              statut: d.statut as "brouillon" | "envoyé" | "accepté" | "refusé",
-            })),
-            factures: (facturesData || []).map((f: any) => ({
-              id: f.id,
-              numero: f.numero,
-              date: f.date,
-              montant: Number(f.montant_ttc),
-              statut: f.statut_paiement === 'payé' ? 'payé' as const : 
-                      f.statut_paiement === 'en_attente' ? 'à payer' as const : 'en retard' as const,
-            })),
-            documents: [],
-            notifications: [],
-          } as Vehicule;
-        })
-      );
-
-      setVehicules(vehiculesWithRelations);
+      // TODO: Remplacer par votre propre logique de chargement de véhicules
+      setVehicules([]);
     } catch (error: any) {
       console.error('Erreur lors du chargement des véhicules:', error);
       toast.error('Erreur', {
@@ -264,22 +184,15 @@ const Vehicules = () => {
     }
 
     try {
-      const { error } = await supabase
-        .from('vehicules')
-        .insert([
-          {
-            client_id: formClientId,
-            immatriculation: formImmatriculation.trim(),
-            marque: formMarque.trim(),
-            modele: formModele.trim(),
-            annee: formAnnee ? parseInt(formAnnee) : null,
-            kilometrage: formKilometrage ? parseInt(formKilometrage) : null,
-          },
-        ]);
-
-      if (error) {
-        throw error;
-      }
+      // TODO: Remplacer par votre propre logique de création de véhicule
+      console.log('Création véhicule:', {
+        client_id: formClientId,
+        immatriculation: formImmatriculation.trim(),
+        marque: formMarque.trim(),
+        modele: formModele.trim(),
+        annee: formAnnee ? parseInt(formAnnee) : null,
+        kilometrage: formKilometrage ? parseInt(formKilometrage) : null,
+      });
 
       toast.success("Véhicule créé", {
         description: `Le véhicule ${formImmatriculation} a été créé avec succès`,
@@ -329,21 +242,16 @@ const Vehicules = () => {
     }
 
     try {
-      const { error } = await supabase
-        .from('vehicules')
-        .update({
-          client_id: formClientId,
-          immatriculation: formImmatriculation.trim(),
-          marque: formMarque.trim(),
-          modele: formModele.trim(),
-          annee: formAnnee ? parseInt(formAnnee) : null,
-          kilometrage: formKilometrage ? parseInt(formKilometrage) : null,
-        })
-        .eq('id', editingVehiculeId);
-
-      if (error) {
-        throw error;
-      }
+      // TODO: Remplacer par votre propre logique de mise à jour de véhicule
+      console.log('Mise à jour véhicule:', {
+        id: editingVehiculeId,
+        client_id: formClientId,
+        immatriculation: formImmatriculation.trim(),
+        marque: formMarque.trim(),
+        modele: formModele.trim(),
+        annee: formAnnee ? parseInt(formAnnee) : null,
+        kilometrage: formKilometrage ? parseInt(formKilometrage) : null,
+      });
 
       toast.success("Véhicule modifié", {
         description: `Le véhicule ${formImmatriculation} a été modifié avec succès`,
@@ -374,14 +282,8 @@ const Vehicules = () => {
   // Fonction pour supprimer un véhicule
   const handleDeleteVehicule = async (vehiculeId: string, immatriculation: string) => {
     try {
-      const { error } = await supabase
-        .from('vehicules')
-        .delete()
-        .eq('id', vehiculeId);
-
-      if (error) {
-        throw error;
-      }
+      // TODO: Remplacer par votre propre logique de suppression de véhicule
+      console.log('Suppression véhicule:', { vehiculeId, immatriculation });
 
       // Mettre à jour la liste localement
       setVehicules(prev => prev.filter(v => v.id !== vehiculeId));

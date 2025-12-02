@@ -54,7 +54,6 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import {
   Pagination,
@@ -321,7 +320,7 @@ const Devis = () => {
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
   
-  // États pour les données depuis Supabase
+  // États pour les données
   const [clients, setClients] = useState<Client[]>([]);
   const [vehicules, setVehicules] = useState<Vehicule[]>([]);
   const [devis, setDevis] = useState<Devis[]>([]);
@@ -349,162 +348,38 @@ const Devis = () => {
   const [progress, setProgress] = useState(0);
   const [statusMessage, setStatusMessage] = useState("");
 
-  // Charger les clients depuis Supabase
+  // Charger les clients
   useEffect(() => {
-    const loadClients = async () => {
-      const { data, error } = await supabase
-        .from('clients')
-        .select('*')
-        .eq('statut', 'actif')
-        .order('nom');
-      
-      if (error) {
-        console.error('Erreur chargement clients:', error);
-        toast.error('Erreur', { description: 'Impossible de charger les clients' });
-      } else {
-        setClients(data?.map(c => ({
-          id: c.id,
-          nom: c.nom,
-          type: c.type as "particulier" | "pro",
-          email: c.email || "",
-          telephone: c.telephone || "",
-        })) || []);
-      }
-    };
-    loadClients();
+    // TODO: Remplacer par votre propre logique de chargement de clients
+    setClients([]);
   }, []);
 
-  // Charger les véhicules depuis Supabase
+  // Charger les véhicules
   useEffect(() => {
-    const loadVehicules = async () => {
-      const { data, error } = await supabase
-        .from('vehicules')
-        .select('*')
-        .order('immatriculation');
-      
-      if (error) {
-        console.error('Erreur chargement véhicules:', error);
-      } else {
-        setVehicules(data?.map(v => ({
-          id: v.id,
-          immatriculation: v.immatriculation,
-          marque: v.marque,
-          modele: v.modele,
-          clientId: v.client_id,
-        })) || []);
-      }
-    };
-    loadVehicules();
+    // TODO: Remplacer par votre propre logique de chargement de véhicules
+    setVehicules([]);
   }, []);
 
-  // Fonction réutilisable pour charger les devis depuis Supabase
-  const loadDevisFromSupabase = async (offset?: number, limit?: number) => {
-    // Construire la requête de base
-    let query = supabase
-        .from('devis')
-        .select(`
-          *,
-          clients:client_id (id, nom, email, telephone),
-          vehicules:vehicule_id (id, immatriculation, marque, modele)
-      `, { count: 'exact' })
-        .order('date', { ascending: false });
-
-    // Appliquer les filtres côté serveur (uniquement en vue liste)
-    if (viewMode === "liste") {
-      // Filtre par statut
-      if (statutFilter !== "all") {
-        query = query.eq('statut', statutFilter);
-      }
-
-      // Filtre par client
-      if (clientFilter !== "all") {
-        query = query.eq('client_id', clientFilter);
-      }
-
-      // Filtre par recherche (sur le numéro, nom client via join, ou immatriculation via join)
-      // Note: Pour la recherche textuelle sur les relations, on devra filtrer côté client
-      // car Supabase ne permet pas facilement de faire des recherches LIKE sur les relations
-    }
-
-    // Ajouter la pagination si spécifiée (uniquement pour la vue liste)
-    if (viewMode === "liste" && offset !== undefined && limit !== undefined) {
-      query = query.range(offset, offset + limit - 1);
-    }
-
-    const { data: devisData, error: devisError, count } = await query;
-
-      if (devisError) {
-        console.error('Erreur chargement devis:', devisError);
-      throw new Error(`Impossible de charger les devis: ${devisError.message}`);
-    }
-
-    // Mettre à jour le total pour la pagination (uniquement en vue liste)
-    if (viewMode === "liste" && count !== null) {
-      setTotalDevis(count);
-    } else if (viewMode === "kanban") {
-      // En vue Kanban, charger tout sans pagination
-      setTotalDevis(devisData?.length || 0);
-      }
-
-      // Charger les lignes pour chaque devis
-      const devisWithLignes = await Promise.all(
-        (devisData || []).map(async (d: any) => {
-          const { data: lignesData } = await supabase
-            .from('lignes_devis')
-            .select('*')
-            .eq('devis_id', d.id)
-            .order('ordre');
-
-          const client = Array.isArray(d.clients) ? d.clients[0] : d.clients;
-          const vehicule = Array.isArray(d.vehicules) ? d.vehicules[0] : d.vehicules;
-
-          return {
-            id: d.id,
-            numero: d.numero,
-            date: d.date,
-            clientId: d.client_id,
-            clientNom: client?.nom || '',
-            vehiculeId: d.vehicule_id,
-            vehiculeImmat: vehicule?.immatriculation || '',
-            montantHT: Number(d.montant_ht),
-            montantTTC: Number(d.montant_ttc),
-            tva: Number(d.tva),
-            remise: Number(d.remise),
-            remiseType: d.remise_type,
-            statut: d.statut,
-            lignes: (lignesData || []).map((l: any) => ({
-              id: l.id,
-              type: l.type,
-              designation: l.designation,
-              reference: l.reference || undefined,
-              quantite: Number(l.quantite),
-              temps: l.temps ? Number(l.temps) : undefined,
-              prixUnitaireHT: Number(l.prix_unitaire_ht),
-              tauxTVA: Number(l.taux_tva),
-              totalHT: Number(l.total_ht),
-            })),
-            commentaires: d.commentaires || undefined,
-            pdf_url: d.pdf_url || undefined,
-          };
-        })
-      );
-
-    return devisWithLignes;
+  // Fonction réutilisable pour charger les devis
+  const loadDevis = async (offset?: number, limit?: number) => {
+    // TODO: Remplacer par votre propre logique de chargement de devis
+    setTotalDevis(0);
+    return [];
   };
 
-  // Charger les devis depuis Supabase
+  // Charger les devis
   useEffect(() => {
-    const loadDevis = async () => {
+    const loadDevisData = async () => {
       setLoading(true);
       try {
         if (viewMode === "liste") {
           // En vue liste, charger avec pagination
           const offset = (currentPage - 1) * itemsPerPage;
-          const devisWithLignes = await loadDevisFromSupabase(offset, itemsPerPage);
+          const devisWithLignes = await loadDevis(offset, itemsPerPage);
       setDevis(devisWithLignes);
         } else {
           // En vue Kanban, charger tout sans pagination
-          const devisWithLignes = await loadDevisFromSupabase();
+          const devisWithLignes = await loadDevis();
           setDevis(devisWithLignes);
         }
       } catch (error: any) {
@@ -513,7 +388,7 @@ const Devis = () => {
       setLoading(false);
       }
     };
-    loadDevis();
+    loadDevisData();
   }, [currentPage, viewMode, statutFilter, clientFilter]);
 
   // Réinitialiser à la page 1 quand on change de mode de vue ou de filtres
@@ -535,102 +410,10 @@ const Devis = () => {
     { id: "pc4", designation: "Huile moteur 5W30", reference: "HUI-012", prixAchat: 35, coefficient: 1.8, prixVente: 63 },
   ];
 
-  // Fonction pour générer le PDF (ne s'exécute que si URL fournie)
+  // Fonction pour générer le PDF
   const generateDevisPDF = async (devisId: string) => {
-    const MAKE_GENERATE_URL = "https://hook.eu2.make.com/43oaprigwnfqgmqr1s1934dg4sb8cb67";
-    
-    if (!MAKE_GENERATE_URL) {
-      return; // Ne rien faire si l'URL n'est pas configurée
-    }
-
-    try {
-      // Charger le devis complet avec client et véhicule
-      const { data: devisData, error: devisError } = await supabase
-        .from('devis')
-        .select(`
-          *,
-          clients:client_id (id, nom, email, telephone),
-          vehicules:vehicule_id (id, immatriculation, marque, modele)
-        `)
-        .eq('id', devisId)
-        .single();
-
-      if (devisError || !devisData) {
-        throw new Error('Devis introuvable');
-      }
-
-      const { data: lignesData } = await supabase
-        .from('lignes_devis')
-        .select('*')
-        .eq('devis_id', devisId)
-        .order('ordre');
-
-      const client = Array.isArray(devisData.clients) ? devisData.clients[0] : devisData.clients;
-      const vehicule = Array.isArray(devisData.vehicules) ? devisData.vehicules[0] : devisData.vehicules;
-
-      const response = await fetch(MAKE_GENERATE_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          devis_id: devisId,
-          client: {
-            id: client?.id,
-            nom: client?.nom,
-            email: client?.email || "",
-            telephone: client?.telephone || "",
-          },
-          vehicule: {
-            id: vehicule?.id,
-            immatriculation: vehicule?.immatriculation,
-            marque: vehicule?.marque,
-            modele: vehicule?.modele,
-          },
-          prestations: lignesData || [],
-          totaux: {
-            montantHT: Number(devisData.montant_ht),
-            montantTTC: Number(devisData.montant_ttc),
-            tva: Number(devisData.tva),
-            remise: Number(devisData.remise),
-          },
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const result = await response.json();
-      
-      if (result.pdf_url) {
-        await supabase
-          .from('devis')
-          .update({
-            pdf_url: result.pdf_url,
-            statut: 'généré',
-          })
-          .eq('id', devisId);
-
-        // Recharger les devis
-        const { data: updatedDevis } = await supabase
-          .from('devis')
-          .select('*')
-          .eq('id', devisId)
-          .single();
-
-        if (updatedDevis) {
-          setDevis(prev => prev.map(d => 
-            d.id === devisId 
-              ? { ...d, pdf_url: result.pdf_url, statut: 'généré' as const }
-              : d
-          ));
-        }
-      }
-    } catch (error: any) {
-      console.error('Erreur lors de la génération du PDF:', error);
-      // Ne pas afficher d'erreur à l'utilisateur
-    }
+    // TODO: Remplacer par votre propre logique de génération de PDF
+    console.log('Génération PDF pour devis:', devisId);
   };
 
   // Fonction pour ouvrir la modal de prévisualisation d'email
@@ -654,20 +437,16 @@ const Devis = () => {
       }
 
       // Charger les informations complètes du client
-      const { data: clientData, error: clientError } = await supabase
-        .from('clients')
-        .select('nom, email')
-        .eq('id', devisToSend.clientId)
-        .single();
-
-      if (clientError || !clientData) {
+      const client = clients.find(c => c.id === devisToSend.clientId);
+      
+      if (!client) {
         toast.error("Erreur", {
           description: "Impossible de charger les informations du client",
         });
         return;
       }
 
-      if (!clientData.email) {
+      if (!client.email) {
         toast.error("Erreur", {
           description: "L'email du client n'est pas renseigné",
         });
@@ -675,8 +454,8 @@ const Devis = () => {
       }
 
       // Préparer le sujet et le corps de l'email
-      const subject = `Devis ${devisToSend.numero} - ${clientData.nom}`;
-      const body = `Bonjour ${clientData.nom},
+      const subject = `Devis ${devisToSend.numero} - ${client.nom}`;
+      const body = `Bonjour ${client.nom},
 
 Nous vous adressons le devis ${devisToSend.numero} pour votre véhicule ${devisToSend.vehiculeImmat}.
 
@@ -692,7 +471,7 @@ L'équipe LS MECA`;
 
       // Ouvrir la modal avec les données pré-remplies
       setEmailDevis(devisToSend);
-      setEmailClient({ nom: clientData.nom, email: clientData.email });
+      setEmailClient({ nom: client.nom, email: client.email });
       setEmailSubject(subject);
       setEmailBody(body);
       setIsEmailDialogOpen(true);
@@ -710,33 +489,15 @@ L'équipe LS MECA`;
       return;
     }
 
-    const MAKE_SEND_URL = import.meta.env.VITE_MAKE_SEND_URL || "https://hook.eu2.make.com/ytxwodg9b8xfq5etaspn5kt8bk5tm5p9";
-
     try {
-      // Envoyer l'email via Make.com
-      const response = await fetch(MAKE_SEND_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
+      // TODO: Remplacer par votre propre logique d'envoi d'email
+      console.log('Envoi email:', {
           devis_id: emailDevis.id,
           email: emailClient.email,
           pdf_url: emailDevis.pdf_url,
           subject: emailSubject,
           body: emailBody,
-        }),
       });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      // Mettre à jour le statut du devis
-      await supabase
-        .from('devis')
-        .update({ statut: 'envoyé' })
-        .eq('id', emailDevis.id);
 
       // Mettre à jour l'état local
       setDevis(prev => prev.map(d => 
@@ -886,13 +647,8 @@ L'équipe LS MECA`;
     if (!currentDevis || currentDevis.statut === newStatut) return;
 
     try {
-      // Mettre à jour dans Supabase
-      const { error } = await supabase
-        .from('devis')
-        .update({ statut: newStatut })
-        .eq('id', devisId);
-
-      if (error) throw error;
+      // TODO: Remplacer par votre propre logique de mise à jour du statut
+      console.log('Mise à jour statut devis:', { devisId, newStatut });
 
       // Mettre à jour l'état local
       setDevis(prev => prev.map(d => 
@@ -1052,67 +808,10 @@ L'équipe LS MECA`;
     }
 
     try {
-      console.log('Début suppression devis dans table devis:', { devisId, devisNumero });
+      // TODO: Remplacer par votre propre logique de suppression
+      console.log('Suppression devis:', { devisId, devisNumero });
 
-      // Supprimer directement le devis dans la table devis
-      // Supabase devrait gérer automatiquement la suppression en cascade des lignes_devis
-      // si la contrainte de clé étrangère est configurée avec ON DELETE CASCADE
-      const { error: devisError, data: deletedData, count } = await supabase
-        .from('devis')
-        .delete({ count: 'exact' })
-        .eq('id', devisId)
-        .select();
-
-      console.log('Résultat suppression:', { error: devisError, count, deletedData });
-
-      // Si erreur explicite, afficher l'erreur
-      if (devisError) {
-        console.error('Erreur Supabase lors de la suppression du devis:', devisError);
-        
-        // Déterminer le message d'erreur approprié
-        let errorMessage = "Impossible de supprimer le devis.";
-        if (devisError.code === '42501') {
-          errorMessage = "Permissions insuffisantes (RLS). Vérifiez les politiques Row Level Security dans Supabase pour permettre la suppression sur la table 'devis'.";
-        } else if (devisError.code === '23503') {
-          errorMessage = "Le devis ne peut pas être supprimé car il est référencé ailleurs.";
-        } else {
-          errorMessage = `${devisError.message || errorMessage} (Code: ${devisError.code || 'inconnu'})`;
-        }
-
-        throw new Error(errorMessage);
-      }
-
-      // Vérifier que la suppression a réellement eu lieu dans la table devis
-      // Si count est 0, c'est que rien n'a été supprimé (probablement RLS qui bloque)
-      if (count === 0) {
-        console.warn('Aucun devis supprimé (count: 0). Vérification de l\'existence...');
-        
-        // Vérifier si le devis existe toujours dans la table devis
-        const { data: stillExists, error: verifyError } = await supabase
-          .from('devis')
-          .select('id, numero')
-          .eq('id', devisId)
-          .maybeSingle();
-
-        if (verifyError) {
-          console.error('Erreur lors de la vérification après suppression:', verifyError);
-          throw new Error("Erreur lors de la vérification de la suppression. Veuillez actualiser la page.");
-        }
-
-        if (stillExists) {
-          // Le devis existe toujours dans la table devis - la suppression a échoué (probablement RLS)
-          console.error(`Le devis ${devisId} (${stillExists.numero}) existe toujours dans la table devis après tentative de suppression.`);
-          throw new Error(`La suppression a échoué. Le devis ${devisNumero} existe toujours dans Supabase. Vérifiez les politiques Row Level Security (RLS) pour la table 'devis' qui bloquent probablement la suppression.`);
-        } else {
-          // Le devis n'existe plus - la suppression a réussi malgré count = 0
-          console.log('Suppression réussie (vérifiée). Le devis n\'existe plus dans la table devis.');
-        }
-      } else if (count > 0) {
-        // count > 0 signifie qu'au moins un devis a été supprimé - succès
-        console.log(`Suppression réussie. ${count} devis supprimé(s) de la table devis.`, deletedData);
-      }
-
-      // 4. Mettre à jour l'UI SEULEMENT après confirmation de succès
+      // Mettre à jour l'UI
       if (viewMode === "liste") {
         const currentDevisCount = devis.length;
         // Si on supprime le dernier devis de la page et qu'on n'est pas sur la première page
@@ -1123,7 +822,7 @@ L'équipe LS MECA`;
           setLoading(true);
           try {
             const offset = (currentPage - 1) * itemsPerPage;
-            const devisWithLignes = await loadDevisFromSupabase(offset, itemsPerPage);
+            const devisWithLignes = await loadDevis(offset, itemsPerPage);
           setDevis(devisWithLignes);
           } catch (reloadError: any) {
             console.error('Erreur lors du rechargement après suppression:', reloadError);
@@ -1136,7 +835,7 @@ L'équipe LS MECA`;
         // En vue Kanban, recharger tout
         setLoading(true);
         try {
-          const devisWithLignes = await loadDevisFromSupabase();
+          const devisWithLignes = await loadDevis();
           setDevis(devisWithLignes);
         } catch (reloadError: any) {
           console.error('Erreur lors du rechargement après suppression:', reloadError);
@@ -1145,7 +844,7 @@ L'équipe LS MECA`;
         }
       }
       
-      // 5. Afficher une notification de succès
+      // Afficher une notification de succès
       toast.success("Devis supprimé", {
         description: `Le devis ${devisNumero} a été supprimé avec succès.`,
         duration: 3000,
@@ -1153,15 +852,15 @@ L'équipe LS MECA`;
     } catch (error: any) {
       console.error('Erreur complète lors de la suppression du devis:', error);
       
-      // Recharger depuis Supabase pour s'assurer d'avoir l'état le plus récent
+      // Recharger pour s'assurer d'avoir l'état le plus récent
       setLoading(true);
       try {
         if (viewMode === "liste") {
           const offset = (currentPage - 1) * itemsPerPage;
-          const devisWithLignes = await loadDevisFromSupabase(offset, itemsPerPage);
+          const devisWithLignes = await loadDevis(offset, itemsPerPage);
           setDevis(devisWithLignes);
         } else {
-          const devisWithLignes = await loadDevisFromSupabase();
+          const devisWithLignes = await loadDevis();
           setDevis(devisWithLignes);
         }
       } catch (reloadError: any) {
@@ -1180,44 +879,9 @@ L'équipe LS MECA`;
 
   // Fonction pour générer le prochain numéro de devis incrémental (DEV-2025-1, DEV-2025-2, etc.)
   const generateNextDevisNumber = async (year: number): Promise<string> => {
-    try {
-      // Récupérer tous les devis de l'année en cours
-      const { data: devisData, error } = await supabase
-        .from('devis')
-        .select('numero')
-        .like('numero', `DEV-${year}-%`);
-
-      if (error) {
-        console.error('Erreur lors de la récupération des numéros de devis:', error);
-        // En cas d'erreur, utiliser un numéro basé sur le timestamp comme fallback
+    // TODO: Remplacer par votre propre logique de génération de numéro
+    // Pour l'instant, utiliser un numéro basé sur le timestamp
         return `DEV-${year}-${String(Date.now()).slice(-6)}`;
-      }
-
-      // Extraire les numéros et trouver le maximum
-      let maxNumber = 0;
-      
-      if (devisData && devisData.length > 0) {
-        devisData.forEach((devis: { numero: string }) => {
-          // Format attendu: DEV-2025-123
-          const match = devis.numero.match(new RegExp(`DEV-${year}-(\\d+)`));
-          if (match && match[1]) {
-            const num = parseInt(match[1], 10);
-            if (!isNaN(num) && num > maxNumber) {
-              maxNumber = num;
-            }
-          }
-        });
-      }
-
-      // Incrémenter pour obtenir le prochain numéro
-      const nextNumber = maxNumber + 1;
-      
-      return `DEV-${year}-${nextNumber}`;
-    } catch (error) {
-      console.error('Erreur lors de la génération du numéro de devis:', error);
-      // Fallback en cas d'erreur
-      return `DEV-${year}-${String(Date.now()).slice(-6)}`;
-    }
   };
 
   const handleSauvegarder = async () => {
@@ -1237,7 +901,7 @@ L'équipe LS MECA`;
       return;
     }
 
-    // Si c'est une création, utiliser la logique avec progression
+    // Si c'est une création
     try {
       setIsGenerating(true);
       setProgress(0);
@@ -1259,217 +923,37 @@ L'équipe LS MECA`;
       const currentYear = new Date().getFullYear();
       const numeroDevis = await generateNextDevisNumber(currentYear);
 
-      // Générer un ID pour le devis (sera utilisé dans le webhook et pour créer le devis)
+      // Générer un ID pour le devis
       const devisId = crypto.randomUUID();
 
-      // ÉTAPE 1 : Appeler le workflow Make.com D'ABORD (avant de créer le devis)
-      setProgress(10);
-      setStatusMessage("Lancement du workflow Make.com...");
+      setProgress(50);
+      setStatusMessage("Création du devis...");
 
-      const WEBHOOK_URL = "https://hook.eu2.make.com/43oaprigwnfqgmqr1s1934dg4sb8cb67";
-      
-      if (!WEBHOOK_URL) {
-        throw new Error("URL du webhook Make.com non configurée. Veuillez configurer l'URL du webhook.");
-      }
-
-      // Préparer le payload pour le webhook avec le devisId
-      const webhookPayload = {
-        devisId: devisId,
-        numeroDevis: numeroDevis,
-        client: {
-          id: client.id,
-          nom: client.nom,
-          email: client.email || "",
-          telephone: client.telephone || "",
-        },
-        vehicule: {
-          id: vehicule.id,
-          immatriculation: vehicule.immatriculation,
-          marque: vehicule.marque,
-          modele: vehicule.modele,
-        },
+      // TODO: Remplacer par votre propre logique de création de devis
+      console.log('Création devis:', {
+        devisId,
+        numeroDevis,
+        client,
+        vehicule,
         lignes: formLignes,
-        totaux: {
-          sousTotalPrestations: totaux.sousTotalPrestations,
-          sousTotalPieces: totaux.sousTotalPieces,
-          totalHT: totaux.totalHTAvecRemise,
-          tva: totaux.tva,
+        totaux,
           remise: formRemise,
           remiseType: formRemiseType,
-          totalTTC: totaux.totalTTC,
-        },
-        commentaires: formCommentaires || "",
-      };
-
-      console.log('ÉTAPE 1 : Appel du workflow Make.com AVANT création du devis');
-      console.log('URL webhook:', WEBHOOK_URL);
-      console.log('Payload:', JSON.stringify(webhookPayload, null, 2));
-
-      // Animation de progression pendant l'appel du workflow
-      setProgress(20);
-      setStatusMessage("Workflow Make.com en cours...");
-      
-      let webhookRes;
-      let workflowSuccess = false;
-      
-      try {
-        // Appel du webhook avec timeout plus long (60 secondes pour laisser le workflow se terminer)
-        webhookRes = await fetch(WEBHOOK_URL, {
-        method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-        body: JSON.stringify(webhookPayload),
-          // Timeout de 60 secondes pour laisser le temps au workflow de se terminer
-          signal: AbortSignal.timeout(60000),
-        });
-
-        console.log('Réponse webhook Make.com - Status:', webhookRes.status, 'OK:', webhookRes.ok);
-        console.log('Headers réponse:', Object.fromEntries(webhookRes.headers.entries()));
-        
-        // Lire le corps de la réponse
-        let responseBody = '';
-        try {
-          responseBody = await webhookRes.clone().text();
-          console.log('Corps de la réponse webhook:', responseBody);
-        } catch (e) {
-          console.warn('Impossible de lire le corps de la réponse');
-        }
-
-        // Vérifier si le workflow s'est terminé avec succès
-        // Les codes 200, 201, 202, 204 sont considérés comme succès
-        const successCodes = [200, 201, 202, 204];
-        workflowSuccess = webhookRes.ok || successCodes.includes(webhookRes.status);
-
-        // Parser la réponse du webhook pour vérifier le statut
-        let webhookResponse: any = null;
-        try {
-          if (responseBody) {
-            webhookResponse = JSON.parse(responseBody);
-          }
-        } catch (e) {
-          // Si ce n'est pas du JSON, ce n'est pas grave
-          console.log('Réponse webhook non-JSON:', responseBody);
-        }
-
-        // Vérifier si la réponse indique un succès (même avec une erreur de contrainte unique)
-        if (webhookResponse?.success === false || webhookResponse?.error) {
-          // Si le webhook retourne explicitement une erreur, on la gère
-          const errorMsg = webhookResponse.error || webhookResponse.message || "Erreur inconnue";
-          
-          // Si l'erreur est liée à une contrainte unique (devis existant), on considère ça comme un succès
-          if (
-            errorMsg.includes('duplicate key') || 
-            errorMsg.includes('unique constraint') || 
-            errorMsg.includes('devis_pkey') ||
-            webhookResponse.errorType === 'duplicate_key'
-          ) {
-            console.log('ℹ️ Le devis existe déjà, ce qui est normal pour un upsert. C\'est considéré comme un succès.');
-            workflowSuccess = true;
-          } else {
-            // Autre type d'erreur
-            throw new Error(errorMsg);
-          }
-        }
-
-        if (!workflowSuccess) {
-          // Lire le message d'erreur si disponible
-          let errorMessage = `Le workflow Make.com a rencontré une erreur (${webhookRes.status}).`;
-          try {
-            if (webhookResponse?.error || webhookResponse?.message) {
-              errorMessage = webhookResponse.error || webhookResponse.message;
-            }
-          } catch (e) {
-            // Ignorer les erreurs de parsing
-          }
-
-          throw new Error(errorMessage);
-        }
-
-        console.log('✅ Workflow Make.com terminé avec succès !');
-        console.log('Réponse webhook:', webhookResponse);
-        setProgress(50);
-        setStatusMessage("Workflow terminé, vérification du devis...");
-
-      } catch (fetchError: any) {
-        // Gestion des erreurs du webhook
-        console.error('❌ Erreur lors de l\'appel au workflow Make.com:', fetchError);
-        
-        setIsGenerating(false);
-        setProgress(0);
-        setStatusMessage("");
-
-        // Ne PAS créer le devis si le workflow a échoué
-        if (fetchError.name === 'AbortError' || fetchError.name === 'TimeoutError') {
-          throw new Error("Le workflow Make.com a pris trop de temps (timeout après 60 secondes). Le workflow n'a pas pu se terminer. Le devis n'a pas été créé. Veuillez réessayer.");
-        } else {
-          throw new Error(`Le workflow Make.com a échoué : ${fetchError.message || fetchError}. Le devis n'a pas été créé.`);
-        }
-      }
-
-      // ÉTAPE 2 : Le workflow Make.com a créé/mis à jour le devis dans Supabase
-      // On vérifie que le devis existe maintenant dans Supabase
-      if (!workflowSuccess) {
-        throw new Error("Le workflow Make.com n'a pas réussi. Le devis n'a pas été créé.");
-      }
-
-      setProgress(60);
-      setStatusMessage("Vérification du devis créé...");
-
-      // Attendre un peu que Make.com ait terminé l'upsert dans Supabase
-                  await new Promise(resolve => setTimeout(resolve, 1000));
-                  
-      // Vérifier que le devis existe dans Supabase (créé par Make.com)
-      let devisCreated = false;
-      let attempts = 0;
-      const maxAttempts = 10;
-
-      while (!devisCreated && attempts < maxAttempts) {
-        attempts++;
-        setProgress(60 + Math.floor((attempts / maxAttempts) * 25));
-        setStatusMessage(`Vérification du devis... (${attempts}/${maxAttempts})`);
-
-        const { data: existingDevis, error: checkError } = await supabase
-                    .from('devis')
-          .select('id, statut, pdf_url')
-          .eq('id', devisId)
-                    .single();
-
-        if (!checkError && existingDevis) {
-          devisCreated = true;
-          console.log('✅ Devis trouvé dans Supabase:', existingDevis);
-          
-          // Vérifier le statut du devis
-          if (existingDevis.statut === 'généré' || existingDevis.pdf_url) {
-            console.log('✅ Devis généré avec PDF disponible');
-          }
-          } else {
-          // Attendre un peu avant de réessayer
-          await new Promise(resolve => setTimeout(resolve, 500));
-        }
-      }
-
-      if (!devisCreated) {
-        // Le devis n'a pas été trouvé après plusieurs tentatives
-        // Cela peut arriver si Make.com n'a pas encore terminé, mais on considère quand même que c'est un succès
-        // car le workflow Make.com a répondu avec succès
-        console.warn('⚠️ Le devis n\'a pas encore été trouvé dans Supabase, mais le workflow a réussi.');
-        console.warn('Le devis sera probablement visible après un rafraîchissement.');
-      }
+        commentaires: formCommentaires,
+      });
 
       setProgress(90);
       setStatusMessage("Finalisation...");
 
       // Recharger les devis pour afficher le nouveau devis
-      const devisWithLignes = await loadDevisFromSupabase(
+      const devisWithLignes = await loadDevis(
         viewMode === "liste" ? (currentPage - 1) * itemsPerPage : undefined,
         viewMode === "liste" ? itemsPerPage : undefined
       );
       setDevis(devisWithLignes);
 
       setProgress(100);
-      setStatusMessage("Devis généré avec succès ✅");
+      setStatusMessage("Devis créé avec succès ✅");
 
       // Attendre un peu pour que l'utilisateur voie le message de succès
       await new Promise(resolve => setTimeout(resolve, 1000));
@@ -1486,18 +970,10 @@ L'équipe LS MECA`;
         setFormCommentaires("");
         setFormStatut("brouillon");
 
-      // Message de succès adapté
-      if (devisCreated) {
-        toast.success("Devis généré avec succès", {
-          description: "Le devis a été créé et généré avec succès par le workflow Make.com.",
+      toast.success("Devis créé avec succès", {
+        description: "Le devis a été créé avec succès.",
           duration: 5000,
         });
-      } else {
-        toast.success("Workflow terminé", {
-          description: "Le workflow Make.com s'est terminé avec succès. Le devis devrait apparaître dans quelques instants.",
-          duration: 5000,
-        });
-      }
 
     } catch (error: any) {
       setIsGenerating(false);

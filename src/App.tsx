@@ -15,6 +15,10 @@ import Catalogue from "./pages/Catalogue";
 import Clients from "./pages/Clients";
 import Relances from "./pages/Relances";
 import RapportFinancier from "./pages/RapportFinancier";
+import Projets from "./pages/Projets";
+import FicheProjet from "./pages/FicheProjet";
+import Planning from "./pages/Planning";
+import Parametres from "./pages/Parametres";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -90,6 +94,38 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <RapportFinancier />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/projets"
+              element={
+                <ProtectedRoute>
+                  <Projets />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/projets/:id"
+              element={
+                <ProtectedRoute>
+                  <FicheProjet />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/planning"
+              element={
+                <ProtectedRoute>
+                  <Planning />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/parametres"
+              element={
+                <ProtectedRoute>
+                  <Parametres />
                 </ProtectedRoute>
               }
             />

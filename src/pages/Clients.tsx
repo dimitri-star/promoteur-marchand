@@ -41,7 +41,6 @@ import {
 } from "lucide-react";
 import { format, subMonths, isBefore, isAfter, parseISO } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 
 interface Client {
@@ -104,109 +103,12 @@ const Clients = () => {
   const [formAdresse, setFormAdresse] = useState("");
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
 
-  // Charger les clients depuis Supabase
+  // Charger les clients
   const loadClients = async () => {
     setLoading(true);
     try {
-      // Charger les clients
-      const { data: clientsData, error: clientsError } = await supabase
-        .from('clients')
-        .select('*')
-        .order('nom');
-
-      if (clientsError) {
-        throw clientsError;
-      }
-
-      // Pour chaque client, charger les véhicules, devis et factures
-      const clientsWithRelations = await Promise.all(
-        (clientsData || []).map(async (c: any) => {
-          // Charger les véhicules
-          const { data: vehiculesData } = await supabase
-            .from('vehicules')
-            .select('*')
-            .eq('client_id', c.id);
-
-          // Charger les devis
-          const { data: devisData } = await supabase
-            .from('devis')
-            .select('id, numero, date, montant_ttc, statut, pdf_url')
-            .eq('client_id', c.id)
-            .order('date', { ascending: false });
-
-          // Charger les factures (si la table existe)
-          let facturesData = null;
-          try {
-            const { data } = await supabase
-              .from('factures')
-              .select('id, numero, date, montant_ttc, statut_paiement')
-              .eq('client_id', c.id)
-              .order('date', { ascending: false });
-            facturesData = data;
-          } catch (error) {
-            // Ignorer si la table n'existe pas
-            console.log('Table factures non disponible:', error);
-          }
-
-          // Calculer le CA (factures payées + devis acceptés)
-          const caTotal = ((facturesData || [])?.filter((f: any) => f.statut_paiement === 'payé')
-            .reduce((sum: number, f: any) => sum + Number(f.montant_ttc || 0), 0) || 0) +
-            ((devisData || [])?.filter((d: any) => d.statut === 'accepté')
-              .reduce((sum: number, d: any) => sum + Number(d.montant_ttc || 0), 0) || 0);
-
-          // CA des 12 derniers mois
-          const date12MoisAgo = subMonths(new Date(), 12);
-          const ca12Mois = ((facturesData || [])?.filter((f: any) => {
-            const dateFacture = new Date(f.date);
-            return dateFacture >= date12MoisAgo && f.statut_paiement === 'payé';
-          }).reduce((sum: number, f: any) => sum + Number(f.montant_ttc || 0), 0) || 0) +
-            ((devisData || [])?.filter((d: any) => {
-              const dateDevis = new Date(d.date);
-              return dateDevis >= date12MoisAgo && d.statut === 'accepté';
-            }).reduce((sum: number, d: any) => sum + Number(d.montant_ttc || 0), 0) || 0);
-
-          return {
-            id: c.id,
-            nom: c.nom,
-            type: c.type as "particulier" | "pro",
-            telephone: c.telephone || "",
-            email: c.email || "",
-            adresse: c.adresse || undefined,
-            nbVehicules: vehiculesData?.length || 0,
-            nbDevis: devisData?.length || 0,
-            statut: c.statut as "actif" | "archivé",
-            vehicules: (vehiculesData || []).map((v: any) => ({
-              id: v.id,
-              marque: v.marque,
-              modele: v.modele,
-              immatriculation: v.immatriculation,
-              annee: v.annee || undefined,
-            })),
-            devis: (devisData || []).map((d: any) => ({
-              id: d.id,
-              numero: d.numero,
-              date: d.date,
-              montant: Number(d.montant_ttc),
-              statut: d.statut,
-              pdf_url: d.pdf_url || undefined,
-            })),
-            factures: ((facturesData || []) || []).map((f: any) => ({
-              id: f.id,
-              numero: f.numero,
-              date: f.date,
-              montant: Number(f.montant_ttc),
-              statut: f.statut_paiement === 'payé' ? 'payé' as const : 
-                      f.statut_paiement === 'en_attente' ? 'à payer' as const : 'en retard' as const,
-              type: 'facture' as const,
-            })),
-            caTotal,
-            ca12Mois,
-          } as Client;
-        })
-      );
-
-      setClients(clientsWithRelations);
-      console.log('Clients chargés:', clientsWithRelations.length);
+      // TODO: Remplacer par votre propre logique de chargement de clients
+      setClients([]);
     } catch (error: any) {
       console.error('Erreur lors du chargement des clients:', error);
       toast.error('Erreur', {
@@ -246,24 +148,15 @@ const Clients = () => {
     }
 
     try {
-      const { data: newClient, error } = await supabase
-        .from('clients')
-        .insert([
-          {
-            nom: formNom.trim(),
-            type: formType,
-            telephone: formTelephone.trim(),
-            email: formEmail.trim(),
-            adresse: formAdresse.trim() || null,
-            statut: 'actif',
-          },
-        ])
-        .select()
-        .single();
-
-      if (error) {
-        throw error;
-      }
+      // TODO: Remplacer par votre propre logique de création de client
+      console.log('Création client:', {
+        nom: formNom.trim(),
+        type: formType,
+        telephone: formTelephone.trim(),
+        email: formEmail.trim(),
+        adresse: formAdresse.trim() || null,
+        statut: 'actif',
+      });
 
       toast.success("Client créé", {
         description: `Le client ${formNom} a été créé avec succès`,
@@ -367,37 +260,12 @@ const Clients = () => {
     }
 
     try {
-      const MAKE_SEND_URL = import.meta.env.VITE_MAKE_SEND_URL || "";
-      
-      if (!MAKE_SEND_URL) {
-        toast.error("Configuration manquante", {
-          description: "L'URL d'envoi n'est pas configurée.",
-        });
-        return;
-      }
-
-      // Appeler le webhook d'envoi
-      const response = await fetch(MAKE_SEND_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          devis_id: devis.id,
-          email: client.email,
-          pdf_url: devis.pdf_url,
-        }),
+      // TODO: Remplacer par votre propre logique d'envoi de devis
+      console.log('Envoi devis:', {
+        devis_id: devis.id,
+        email: client.email,
+        pdf_url: devis.pdf_url,
       });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      // Mettre à jour le statut dans Supabase
-      await supabase
-        .from('devis')
-        .update({ statut: 'envoyé' })
-        .eq('id', devis.id);
 
       toast.success("Devis envoyé", {
         description: `Le devis a été envoyé à ${client.email}`,
@@ -457,20 +325,15 @@ const Clients = () => {
     }
 
     try {
-      const { error } = await supabase
-        .from('clients')
-        .update({
-          nom: formNom.trim(),
-          type: formType,
-          telephone: formTelephone.trim(),
-          email: formEmail.trim(),
-          adresse: formAdresse.trim() || null,
-        })
-        .eq('id', editingClientId);
-
-      if (error) {
-        throw error;
-      }
+      // TODO: Remplacer par votre propre logique de mise à jour de client
+      console.log('Mise à jour client:', {
+        id: editingClientId,
+        nom: formNom.trim(),
+        type: formType,
+        telephone: formTelephone.trim(),
+        email: formEmail.trim(),
+        adresse: formAdresse.trim() || null,
+      });
 
       toast.success("Client modifié", {
         description: `Le client ${formNom} a été modifié avec succès`,
@@ -505,14 +368,8 @@ const Clients = () => {
   // Fonction pour supprimer un client
   const handleDeleteClient = async (clientId: string, clientNom: string) => {
     try {
-      const { error } = await supabase
-        .from('clients')
-        .delete()
-        .eq('id', clientId);
-
-      if (error) {
-        throw error;
-      }
+      // TODO: Remplacer par votre propre logique de suppression de client
+      console.log('Suppression client:', { clientId, clientNom });
 
       // Mettre à jour la liste localement pour un feedback immédiat
       setClients(prev => prev.filter(c => c.id !== clientId));
@@ -539,14 +396,8 @@ const Clients = () => {
   // Fonction pour archiver un client (changer le statut)
   const handleArchiver = async (clientId: string) => {
     try {
-      const { error } = await supabase
-        .from('clients')
-        .update({ statut: 'archivé' })
-        .eq('id', clientId);
-
-      if (error) {
-        throw error;
-      }
+      // TODO: Remplacer par votre propre logique d'archivage de client
+      console.log('Archivage client:', { clientId });
 
       toast.success("Client archivé", {
         description: "Le client a été archivé",
