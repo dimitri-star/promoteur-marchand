@@ -840,6 +840,8 @@ const FactureDetail = () => {
   const navigate = useNavigate();
   const { factures, updateFacture } = useFactures();
   const [fileInputRef, setFileInputRef] = useState<HTMLInputElement | null>(null);
+  const [isRelanceDialogOpen, setIsRelanceDialogOpen] = useState(false);
+  const [relanceMailContent, setRelanceMailContent] = useState("");
   
   const facture = factures.find((f) => f.id === id);
 
@@ -898,6 +900,18 @@ const FactureDetail = () => {
 
   const handleRelancer = () => {
     if (!facture) return;
+    // Générer un message par défaut
+    const messageParDefaut = `Bonjour,\n\nNous vous contactons concernant la facture ${facture.numero} d'un montant de ${facture.montant.toLocaleString()} €.\n\nCette facture est actuellement au statut "${facture.statut.replace("_", " ")}".\n\nPourriez-vous nous confirmer la réception et le traitement de cette facture ?\n\nCordialement,\nPRO&INVEST'IMMO`;
+    setRelanceMailContent(messageParDefaut);
+    setIsRelanceDialogOpen(true);
+  };
+
+  const handleEnvoyerRelance = () => {
+    if (!facture) return;
+    if (!relanceMailContent.trim()) {
+      toast.error("Veuillez saisir un message");
+      return;
+    }
     updateFacture(facture.id, {
       historique: [
         ...(facture.historique || []),
@@ -909,6 +923,8 @@ const FactureDetail = () => {
       ],
     });
     toast.success("Relance envoyée au fournisseur");
+    setIsRelanceDialogOpen(false);
+    setRelanceMailContent("");
   };
 
   const handleDownload = () => {
@@ -1178,6 +1194,58 @@ const FactureDetail = () => {
             </CardContent>
           </Card>
         </BlurFade>
+
+        {/* Dialog Relancer fournisseur */}
+        <Dialog open={isRelanceDialogOpen} onOpenChange={setIsRelanceDialogOpen}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Relancer le fournisseur</DialogTitle>
+              <DialogDescription>
+                Modifiez le message à envoyer au fournisseur concernant la facture {facture?.numero}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="relance-email">Destinataire</Label>
+                <Input
+                  id="relance-email"
+                  value={facture?.fournisseur || ""}
+                  disabled
+                  className="bg-gray-50 border-[#242f3a]/30 text-gray-600"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="relance-message">Message *</Label>
+                <Textarea
+                  id="relance-message"
+                  value={relanceMailContent}
+                  onChange={(e) => setRelanceMailContent(e.target.value)}
+                  placeholder="Saisissez votre message..."
+                  className="bg-white border-[#242f3a]/30 min-h-[200px] text-gray-900"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-4">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setIsRelanceDialogOpen(false);
+                    setRelanceMailContent("");
+                  }}
+                  className="border-[#242f3a]/30"
+                >
+                  Annuler
+                </Button>
+                <Button
+                  onClick={handleEnvoyerRelance}
+                  className="bg-gradient-to-r from-[#242f3a] to-[#bca627] hover:from-[#242f3a] hover:to-[#bca627]/90 text-white border-0"
+                >
+                  <Mail className="mr-2 h-4 w-4" />
+                  Envoyer la relance
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </DashboardLayout>
   );

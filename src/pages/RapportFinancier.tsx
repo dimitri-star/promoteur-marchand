@@ -49,13 +49,19 @@ import { toast } from "sonner";
 const RapportFinancier = () => {
   const { projets } = useProjets();
   const { factures } = useFactures();
-  const [periodeFilter, setPeriodeFilter] = useState<string>("ce_mois");
+  const [periodeFilter, setPeriodeFilter] = useState<string>("toutes");
   const [activeTab, setActiveTab] = useState<"projet" | "fournisseur" | "global">("projet");
 
   // Calculer les dates selon la période
   const dateRange = useMemo(() => {
     const aujourdhui = new Date();
     switch (periodeFilter) {
+      case "toutes":
+        // Pas de filtre, retourner une plage très large
+        return {
+          debut: new Date(2020, 0, 1),
+          fin: new Date(2030, 11, 31),
+        };
       case "ce_mois":
         return {
           debut: startOfMonth(aujourdhui),
@@ -80,8 +86,8 @@ const RapportFinancier = () => {
         };
       default:
         return {
-          debut: startOfMonth(aujourdhui),
-          fin: endOfMonth(aujourdhui),
+          debut: new Date(2020, 0, 1),
+          fin: new Date(2030, 11, 31),
         };
     }
   }, [periodeFilter]);
@@ -178,32 +184,41 @@ const RapportFinancier = () => {
   }, [filteredFactures]);
 
   // ========== ONGLET 3 : GLOBAL ==========
-  // Courbe cashflow (évolution mensuelle)
+  // Courbe cashflow (évolution mensuelle) - utiliser toutes les factures
   const cashflowData = useMemo(() => {
-    const mois = [];
-    for (let i = 5; i >= 0; i--) {
-      const date = subMonths(new Date(), i);
-      const facturesMois = factures.filter((f) => {
-        const dateFacture = parseISO(f.date);
-        return (
-          dateFacture.getMonth() === date.getMonth() &&
-          dateFacture.getFullYear() === date.getFullYear()
-        );
-      });
-      const paye = facturesMois
-        .filter((f) => f.statut === "payée")
-        .reduce((sum, f) => sum + f.montant, 0);
-      const aPayer = facturesMois
-        .filter((f) => f.statut === "à_payer" || f.statut === "en_retard")
-        .reduce((sum, f) => sum + f.montant, 0);
-      const solde = paye - aPayer;
-      mois.push({
-        mois: format(date, "MMM", { locale: fr }),
-        paye,
-        aPayer,
-        solde,
-      });
-    }
+    // Regrouper toutes les factures par mois
+    const facturesParMois: Record<string, { paye: number; aPayer: number }> = {};
+    
+    factures.forEach((f) => {
+      const dateFacture = parseISO(f.date);
+      const moisCle = format(dateFacture, "yyyy-MM");
+      
+      if (!facturesParMois[moisCle]) {
+        facturesParMois[moisCle] = { paye: 0, aPayer: 0 };
+      }
+      
+      if (f.statut === "payée") {
+        facturesParMois[moisCle].paye += f.montant;
+      } else if (f.statut === "à_payer" || f.statut === "en_retard") {
+        facturesParMois[moisCle].aPayer += f.montant;
+      }
+    });
+    
+    // Convertir en tableau et trier par date
+    const mois = Object.entries(facturesParMois)
+      .map(([moisCle, data]) => {
+        const date = parseISO(`${moisCle}-01`);
+        return {
+          mois: format(date, "MMM yyyy", { locale: fr }),
+          moisCle,
+          paye: data.paye,
+          aPayer: data.aPayer,
+          solde: data.paye - data.aPayer,
+        };
+      })
+      .sort((a, b) => a.moisCle.localeCompare(b.moisCle))
+      .slice(-12); // Garder les 12 derniers mois
+    
     return mois;
   }, [factures]);
 
@@ -245,6 +260,7 @@ const RapportFinancier = () => {
                   <SelectValue placeholder="Période" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="toutes">Toutes les périodes</SelectItem>
                   <SelectItem value="ce_mois">Ce mois</SelectItem>
                   <SelectItem value="mois_precedent">Mois précédent</SelectItem>
                   <SelectItem value="trimestre">Ce trimestre</SelectItem>
@@ -387,27 +403,29 @@ const RapportFinancier = () => {
                     <CardTitle className="text-gray-900">Dépenses par projet</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <ResponsiveContainer width="100%" height={300}>
-                      <PieChart>
-                        <Pie
-                          data={depensesParProjet}
-                          cx="50%"
-                          cy="50%"
-                          labelLine={false}
-                          label={({ name, percent }) =>
-                            `${name}: ${(percent * 100).toFixed(0)}%`
-                          }
-                          outerRadius={100}
-                          fill="#8884d8"
-                          dataKey="value"
-                        >
-                          {depensesParProjet.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip formatter={(value: number) => `${value.toLocaleString()} €`} />
-                      </PieChart>
-                    </ResponsiveContainer>
+                    <div className="w-full" style={{ height: "300px" }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={depensesParProjet}
+                            cx="50%"
+                            cy="50%"
+                            labelLine={false}
+                            label={({ name, percent }) =>
+                              `${name}: ${(percent * 100).toFixed(0)}%`
+                            }
+                            outerRadius={80}
+                            fill="#8884d8"
+                            dataKey="value"
+                          >
+                            {depensesParProjet.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                            ))}
+                          </Pie>
+                          <Tooltip formatter={(value: number) => `${value.toLocaleString()} €`} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
                   </CardContent>
                 </Card>
 
@@ -417,19 +435,21 @@ const RapportFinancier = () => {
                     <CardTitle className="text-gray-900">Budget vs Dépensé</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <ResponsiveContainer width="100%" height={300}>
-                      <BarChart data={budgetVsDepense}>
-                        <XAxis dataKey="nom" angle={-45} textAnchor="end" height={100} />
-                        <YAxis />
-                        <Tooltip
-                          formatter={(value: number) => `${value.toLocaleString()} €`}
-                          contentStyle={{ backgroundColor: "white", border: "1px solid #e5e7eb" }}
-                        />
-                        <Legend />
-                        <Bar dataKey="budget" fill="#242f3a" name="Budget" />
-                        <Bar dataKey="depense" fill="#bca627" name="Dépensé" />
-                      </BarChart>
-                    </ResponsiveContainer>
+                    <div className="w-full" style={{ height: "300px" }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={budgetVsDepense} margin={{ top: 20, right: 30, left: 20, bottom: 80 }}>
+                          <XAxis dataKey="nom" angle={-45} textAnchor="end" height={100} />
+                          <YAxis />
+                          <Tooltip
+                            formatter={(value: number) => `${value.toLocaleString()} €`}
+                            contentStyle={{ backgroundColor: "white", border: "1px solid #e5e7eb" }}
+                          />
+                          <Legend />
+                          <Bar dataKey="budget" fill="#242f3a" name="Budget" />
+                          <Bar dataKey="depense" fill="#bca627" name="Dépensé" />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
                   </CardContent>
                 </Card>
               </div>
@@ -500,17 +520,19 @@ const RapportFinancier = () => {
                   <CardTitle className="text-gray-900">Dépenses par fournisseur</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <ResponsiveContainer width="100%" height={400}>
-                    <BarChart data={depensesParFournisseur} layout="vertical">
-                      <XAxis type="number" />
-                      <YAxis dataKey="name" type="category" width={150} />
-                      <Tooltip
-                        formatter={(value: number) => `${value.toLocaleString()} €`}
-                        contentStyle={{ backgroundColor: "white", border: "1px solid #e5e7eb" }}
-                      />
-                      <Bar dataKey="value" fill="#bca627" name="Montant" />
-                    </BarChart>
-                  </ResponsiveContainer>
+                  <div className="w-full" style={{ height: "400px" }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={depensesParFournisseur} layout="vertical" margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
+                        <XAxis type="number" />
+                        <YAxis dataKey="name" type="category" width={150} />
+                        <Tooltip
+                          formatter={(value: number) => `${value.toLocaleString()} €`}
+                          contentStyle={{ backgroundColor: "white", border: "1px solid #e5e7eb" }}
+                        />
+                        <Bar dataKey="value" fill="#bca627" name="Montant" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
                 </CardContent>
               </Card>
 
@@ -567,42 +589,44 @@ const RapportFinancier = () => {
                   <CardTitle className="text-gray-900">Courbe cashflow</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <ResponsiveContainer width="100%" height={400}>
-                    <LineChart data={cashflowData}>
-                      <XAxis dataKey="mois" />
-                      <YAxis />
-                      <Tooltip
-                        formatter={(value: number) => `${value.toLocaleString()} €`}
-                        contentStyle={{ backgroundColor: "white", border: "1px solid #e5e7eb" }}
-                      />
-                      <Legend />
-                      <Line
-                        type="monotone"
-                        dataKey="paye"
-                        stroke="#bca627"
-                        strokeWidth={2}
-                        name="Payé"
-                        dot={{ fill: "#bca627", r: 4 }}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="aPayer"
-                        stroke="#242f3a"
-                        strokeWidth={2}
-                        name="À payer"
-                        dot={{ fill: "#242f3a", r: 4 }}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="solde"
-                        stroke="#10b981"
-                        strokeWidth={2}
-                        name="Solde"
-                        dot={{ fill: "#10b981", r: 4 }}
-                        strokeDasharray="5 5"
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
+                  <div className="w-full" style={{ height: "400px" }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={cashflowData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
+                        <XAxis dataKey="mois" />
+                        <YAxis />
+                        <Tooltip
+                          formatter={(value: number) => `${value.toLocaleString()} €`}
+                          contentStyle={{ backgroundColor: "white", border: "1px solid #e5e7eb" }}
+                        />
+                        <Legend />
+                        <Line
+                          type="monotone"
+                          dataKey="paye"
+                          stroke="#bca627"
+                          strokeWidth={2}
+                          name="Payé"
+                          dot={{ fill: "#bca627", r: 4 }}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="aPayer"
+                          stroke="#242f3a"
+                          strokeWidth={2}
+                          name="À payer"
+                          dot={{ fill: "#242f3a", r: 4 }}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="solde"
+                          stroke="#10b981"
+                          strokeWidth={2}
+                          name="Solde"
+                          dot={{ fill: "#10b981", r: 4 }}
+                          strokeDasharray="5 5"
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
                 </CardContent>
               </Card>
 
@@ -612,27 +636,29 @@ const RapportFinancier = () => {
                   <CardTitle className="text-gray-900">Répartition par catégorie</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <ResponsiveContainer width="100%" height={300}>
-                    <PieChart>
-                      <Pie
-                        data={repartitionCategorie}
-                        cx="50%"
-                        cy="50%"
-                        labelLine={false}
-                        label={({ name, percent }) =>
-                          `${name}: ${(percent * 100).toFixed(0)}%`
-                        }
-                        outerRadius={100}
-                        fill="#8884d8"
-                        dataKey="value"
-                      >
-                        {repartitionCategorie.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(value: number) => `${value.toLocaleString()} €`} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <div className="w-full" style={{ height: "300px" }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={repartitionCategorie}
+                          cx="50%"
+                          cy="50%"
+                          labelLine={false}
+                          label={({ name, percent }) =>
+                            `${name}: ${(percent * 100).toFixed(0)}%`
+                          }
+                          outerRadius={80}
+                          fill="#8884d8"
+                          dataKey="value"
+                        >
+                          {repartitionCategorie.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip formatter={(value: number) => `${value.toLocaleString()} €`} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
                 </CardContent>
               </Card>
             </TabsContent>
